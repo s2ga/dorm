@@ -727,7 +727,8 @@ type adminTaiKhoanCu struct {
 // adminGopTaiKhoan: dồn danh tính Microsoft của bản chờ duyệt vào tài khoản SẴN CÓ của hồ sơ.
 // Trả true = đã trả lời client (từ chối hoặc hỏi xác nhận), nơi gọi phải dừng.
 // Vẫn giữ đúng một tài khoản cho một hồ sơ: khoá tài khoản đó là đóng cả hai lối vào.
-func (h *Handlers) adminGopTaiKhoan(c *gin.Context, ctx context.Context, choID, sid int, tenHV string, cu adminTaiKhoanCu, dongY bool) bool {
+// Tài khoản đã liên kết Microsoft khác: chỉ thay khi admin đồng ý riêng (thayMS), danh tính cũ bị gỡ.
+func (h *Handlers) adminGopTaiKhoan(c *gin.Context, ctx context.Context, choID, sid int, tenHV string, cu adminTaiKhoanCu, dongY, thayMS bool) bool {
 	if cu.BiKhoa {
 		badRequest(c, `Hồ sơ "`+tenHV+`" gắn với tài khoản "`+cu.Username+`" đang bị khoá. Mở khoá tài khoản đó trước rồi duyệt lại.`)
 		return true
@@ -746,11 +747,26 @@ func (h *Handlers) adminGopTaiKhoan(c *gin.Context, ctx context.Context, choID, 
 	// khongSSO: tài khoản đang duyệt là tài khoản THƯỜNG (không có danh tính Microsoft). Không có gì
 	// để dồn sang — việc đúng là KHOÁ bản thừa, hồ sơ tiếp tục dùng tài khoản sẵn có (hỏi trước).
 	khongSSO := choSubject == ""
-	if !khongSSO && cu.SsoSubject != "" && cu.SsoSubject != choSubject {
-		badRequest(c, `Tài khoản "`+cu.Username+`" đã liên kết một tài khoản Microsoft khác. Gỡ liên kết cũ trước, không thể gắn hai danh tính vào một hồ sơ.`)
+	thaySSO := !khongSSO && cu.SsoSubject != "" && cu.SsoSubject != choSubject
+	if thaySSO && !thayMS {
+		var emailCu string
+		_ = h.pool().QueryRow(ctx, "SELECT COALESCE(email,'') FROM users WHERE id=$1", cu.ID).Scan(&emailCu)
+		cuMS := "một tài khoản Microsoft khác"
+		if emailCu != "" {
+			cuMS = "Microsoft " + emailCu
+		}
+		moiMS := "tài khoản Microsoft đang duyệt"
+		if choEmail != "" {
+			moiMS = choEmail
+		}
+		c.JSON(http.StatusConflict, gin.H{
+			"conflict": true, "needs_merge": true, "thay_microsoft": true,
+			"error":   `Hồ sơ "` + tenHV + `" có tài khoản "` + cu.Username + `" đang đăng nhập bằng ` + cuMS + `. Thay bằng ` + moiMS + `?`,
+			"account": gin.H{"id": cu.ID, "username": cu.Username, "co_mat_khau": cu.CoMatKhau},
+		})
 		return true
 	}
-	if !dongY {
+	if !thaySSO && !dongY {
 		msg := `Hồ sơ "` + tenHV + `" đã có tài khoản "` + cu.Username + `"` +
 			map[bool]string{true: " (đăng nhập bằng mật khẩu)", false: ""}[cu.CoMatKhau] +
 			`. Gộp đăng nhập Microsoft vào tài khoản đó?`
@@ -804,16 +820,22 @@ func (h *Handlers) adminGopTaiKhoan(c *gin.Context, ctx context.Context, choID, 
 		}
 		_, e := tx.Exec(ctx,
 			`UPDATE users SET sso_subject=$1,
-			   email = CASE WHEN COALESCE(email,'')='' THEN $2 ELSE email END,
+			   email = CASE WHEN COALESCE(email,'')='' OR ($5 AND $2<>'') THEN $2 ELSE email END,
 			   full_name = CASE WHEN COALESCE(full_name,'')='' AND $3<>'' THEN $3 ELSE full_name END,
 			   auth_provider = CASE WHEN password_hash IS NULL THEN 'sso' ELSE 'both' END,
 			   approved = true
-			 WHERE id=$4`, choSubject, choEmail, choTen, cu.ID)
+			 WHERE id=$4`, choSubject, choEmail, choTen, cu.ID, thaySSO)
 		return e
 	})
 	if err != nil {
 		serverErr(c)
 		return true
+	}
+	if thaySSO {
+		if err := h.Auth.RevokeTokens(ctx, cu.ID); err != nil {
+			serverErr(c)
+			return true
+		}
 	}
 	// Vé của bản chờ phải chết ngay, không thì họ còn kẹt ở màn "chờ duyệt" với tài khoản vừa gộp đi.
 	if err := h.Auth.RevokeTokens(ctx, choID); err != nil {
@@ -836,7 +858,8 @@ func (h *Handlers) ApproveUserAsStudent(c *gin.Context) {
 	}
 	var body struct {
 		StudentID  int  `json:"student_id"`
-		Merge      bool `json:"merge"` // đồng ý gộp đăng nhập Microsoft vào tài khoản sẵn có
+		Merge      bool `json:"merge"`          // đồng ý gộp đăng nhập Microsoft vào tài khoản sẵn có
+		ThayMS     bool `json:"thay_microsoft"` // đồng ý thay danh tính Microsoft cũ của tài khoản đó
 		NewStudent *struct {
 			Name      string `json:"name"`
 			Code      string `json:"code"`
@@ -900,7 +923,7 @@ func (h *Handlers) ApproveUserAsStudent(c *gin.Context) {
 			`SELECT id, username, role, COALESCE(sso_subject,''), (password_hash IS NOT NULL), (deleted_at IS NOT NULL)
 			   FROM users WHERE student_id=$1 AND id<>$2`, studentID, id).
 			Scan(&cu.ID, &cu.Username, &cu.Role, &cu.SsoSubject, &cu.CoMatKhau, &cu.BiKhoa) == nil {
-			if e := h.adminGopTaiKhoan(c, ctx, id, studentID, ten, cu, body.Merge); e {
+			if e := h.adminGopTaiKhoan(c, ctx, id, studentID, ten, cu, body.Merge, body.ThayMS); e {
 				return
 			}
 			c.JSON(http.StatusOK, gin.H{"ok": true, "student_id": studentID, "merged_into": cu.ID, "username": cu.Username})

@@ -1648,23 +1648,31 @@ async function saveApprove(id) {
   if (!sid && !body.new_student.gender) return loiTaiO('ap_gender', 'Chọn giới tính');
   // 409 needs_merge: hồ sơ đã có tài khoản — hỏi rồi gộp hai lối đăng nhập làm một (có Microsoft),
   // hoặc khoá bản thừa (khong_sso: tài khoản đang duyệt không có gì để gộp).
-  let r, khongSSO = false;
+  let r, khongSSO = false, thayMS = false;
   try { r = await API.approveUserAsStudent(id, body); }
   catch (e) {
     if (!(e.data && e.data.needs_merge)) { toast(e.message || 'Có lỗi xảy ra', 'err'); throw e; }
     const a = e.data.account || {};
     khongSSO = !!e.data.khong_sso;
-    const chiTiet = khongSSO
-      ? `\n\nHồ sơ tiếp tục dùng tài khoản "${a.username}"; tài khoản đang duyệt bị khoá vì thừa. `
-      + `Email của nó được ghi vào hồ sơ (nếu hồ sơ chưa có) để lần sau đăng nhập Microsoft là vào thẳng.`
-      : `\n\nSau khi gộp chỉ còn tài khoản "${a.username}", đăng nhập được bằng Microsoft`
-      + `${a.co_mat_khau ? ' lẫn mật khẩu cũ' : ''}; khoá tài khoản đó là chặn cả hai cách. Bản chờ duyệt này sẽ bị gỡ.`;
-    if (!(await xacNhan(`${e.data.error}${chiTiet}`, { dongY: khongSSO ? 'Khoá bản thừa' : 'Gộp tài khoản' }))) return;
-    r = await guard(() => API.approveUserAsStudent(id, { ...body, merge: true }));
+    thayMS = !!e.data.thay_microsoft;
+    if (thayMS) {
+      const chiTietThay = `\n\nSau khi thay, tài khoản "${a.username}" đăng nhập bằng Microsoft mới`
+        + `${a.co_mat_khau ? ' và mật khẩu cũ' : ''}. Microsoft cũ không vào tài khoản này được nữa, các phiên đang mở của tài khoản bị đăng xuất.`;
+      if (!(await xacNhan(`${e.data.error}${chiTietThay}`, { dongY: 'Thay tài khoản Microsoft' }))) return;
+      r = await guard(() => API.approveUserAsStudent(id, { ...body, merge: true, thay_microsoft: true }));
+    } else {
+      const chiTiet = khongSSO
+        ? `\n\nHồ sơ tiếp tục dùng tài khoản "${a.username}"; tài khoản đang duyệt bị khoá vì thừa. `
+        + `Email của nó được ghi vào hồ sơ (nếu hồ sơ chưa có) để lần sau đăng nhập Microsoft là vào thẳng.`
+        : `\n\nSau khi gộp chỉ còn tài khoản "${a.username}", đăng nhập được bằng Microsoft`
+        + `${a.co_mat_khau ? ' lẫn mật khẩu cũ' : ''}; khoá tài khoản đó là chặn cả hai cách. Bản chờ duyệt này sẽ bị gỡ.`;
+      if (!(await xacNhan(`${e.data.error}${chiTiet}`, { dongY: khongSSO ? 'Khoá bản thừa' : 'Gộp tài khoản' }))) return;
+      r = await guard(() => API.approveUserAsStudent(id, { ...body, merge: true }));
+    }
   }
   closeModal();
   toast(r && r.merged_into
-    ? (khongSSO ? 'Đã khoá bản thừa' : `Đã gộp vào tài khoản "${r.username}"`)
+    ? (thayMS ? `Đã thay tài khoản Microsoft của "${r.username}"` : khongSSO ? 'Đã khoá bản thừa' : `Đã gộp vào tài khoản "${r.username}"`)
     : 'Đã duyệt — tài khoản học viên');
   await napLai('students'); // hồ sơ mới -> danh sách học viên phải nạp lại
   loadAdminUsers(); loadStudentAccounts();
