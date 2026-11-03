@@ -445,6 +445,18 @@ select[size] option{padding:8px 9px;border-radius:8px}
 /* ---------- Khác ---------- */
 .muted{color:var(--muted)}
 .pill-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+/* Bộ lọc thời gian dùng chung (ui.js locTG) */
+.loc-tg{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.loc-tg-ky{display:flex;align-items:center;gap:2px}
+.loc-tg-dich{font-size:18px;line-height:1;padding:4px 10px}
+.loc-tg-dich:disabled{opacity:.35;cursor:default}
+.loc-tg-khoang{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13.5px;white-space:nowrap;padding:0 4px}
+.loc-tg-khoang .ic-svg{width:15px;height:15px;color:var(--muted)}
+.loc-tg-nut{display:flex;flex-wrap:wrap;gap:6px}
+.loc-tg-tuy{display:flex;flex-wrap:wrap;gap:8px;flex-basis:100%}
+.loc-tg-o{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.loc-tg-o input{width:130px;padding:6px 8px;font-size:13px}
+.loc-tg-dong{margin-bottom:16px}
 /* Khung phân trang bảng (BL-12) */
 .pager{display:flex;gap:12px;align-items:center;justify-content:center;padding:12px 8px 2px;flex-wrap:wrap}
 .pager:empty{display:none}

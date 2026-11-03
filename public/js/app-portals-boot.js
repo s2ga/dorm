@@ -749,7 +749,7 @@ async function loadCaTruc() {
       <button class="btn sm" data-act="loadMaintenance" style="margin-left:8px">${IC.refresh} Thử lại</button></div>`;
     return;
   }
-  _hoDS = d; hoMonth = d.month;
+  _hoDS = d;
   let viec = [], xe = null;
   try { viec = await API.maintenanceTasks(); } catch {}
   try { xe = await API.parkingList(''); } catch {}
@@ -851,6 +851,7 @@ function hoNut(x, laNhan) {
 }
 async function loadHandovers(month) {
   if (month) hoMonth = month;
+  if (!hoMonth) hoMonth = locTGDoc('bienban').tu.slice(0, 7);
   const area = el('maintBody'); if (!area) return;
   let d;
   try { d = await API.handovers(hoMonth); }
@@ -891,8 +892,9 @@ async function loadHandovers(month) {
   const tieuDe = laNhan ? 'Nhận phòng' : 'Trả phòng';
   const cotNgay = laNhan ? 'Ngày' : 'Ngày đăng ký trả';
   area.innerHTML = `
-    <div class="panel"><div class="hd"><h2>${laNhan ? IC.userCheck : IC.doorOpen} ${tieuDe} — ${monthLabel(hoMonth)}</h2>
-      <input id="ho_month" aria-label="Chọn tháng" title="Chọn tháng" style="font-weight:600;padding:6px 8px;border-radius:8px;max-width:150px"></div>
+    <div class="panel"><div class="hd"><h2>${laNhan ? IC.userCheck : IC.doorOpen} ${tieuDe} — ${monthLabel(hoMonth)}</h2></div>
+      <div class="pad" style="padding-bottom:0">${locTG('bienban', { tu: hoMonth + '-01', den: cuoiThang(hoMonth) },
+        k => loadHandovers(k.tu.slice(0, 7)), { max: cuoiThang(thangToiDa) })}</div>
       <div class="pad">
         ${maintCanhBao(chuaXong.length, `học viên ${laNhan ? 'nhận' : 'trả'} phòng chưa có biên bản`,
     `Tháng này không còn ai cần lập biên bản ${laNhan ? 'nhận' : 'trả'} phòng.`)}
@@ -904,8 +906,6 @@ async function loadHandovers(month) {
     : `<div class="empty">Không có học viên ${maintChiChuaXong ? 'cần lập biên bản ' : ''}${laNhan ? 'nhận' : 'trả'} phòng trong tháng này.</div>`}
       </div>
     </div>`;
-  attachMonth(el('ho_month'), hoMonth, { max: thangToiDa });
-  el('ho_month').onchange = () => loadHandovers(el('ho_month').dataset.ym);
 }
 // Sửa biển số = gửi ĐỀ NGHỊ; Ban Quản lý duyệt thì hồ sơ xe mới đổi, kết quả hiện trên dòng xe (BL-120).
 function maintSuaBienForm(vehicleId, bienCu) {
@@ -1657,43 +1657,24 @@ async function pkLuuXeLa() {
 }
 
 /* ---- Báo cáo lịch sử gửi xe (dùng chung cho an ninh và quản lý) ---- */
-let pkBcTu = '', pkBcDen = '';
+let pkBc = null;   // khoảng ngày đang xem { tu, den }
+const pkBcLoc = () => locTG('guixe', pkBc, k => { pkBc = k; el('pk_bc_loc').innerHTML = pkBcLoc(); pkBcTai(); }, { max: today() });
 function pkBaoCaoForm() {
-  const nay = today();
-  pkBcDen = pkBcDen || nay;
-  pkBcTu = pkBcTu || addDays(nay, -13);
+  pkBc = pkBc || locTGDoc('guixe');
   openModal(`
     <div class="mh"><h3>${IC.history} Lịch sử gửi xe</h3><button class="x" aria-label="Đóng" data-act="modalBack">×</button></div>
     <div class="mb">
-      <div class="flex" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
-        <div class="field" style="margin:0"><label>Từ ngày</label><input id="pk_bc_tu" style="max-width:150px"></div>
-        <div class="field" style="margin:0"><label>Đến ngày</label><input id="pk_bc_den" style="max-width:150px"></div>
-        <button class="btn sm" data-act="pkBcNhanh" data-args='[7]'>7 ngày</button>
-        <button class="btn sm" data-act="pkBcNhanh" data-args='[14]'>14 ngày</button>
-        <button class="btn sm" data-act="pkBcNhanh" data-args='[30]'>30 ngày</button>
-        <button class="btn sm pri" data-act="pkBcTai">${IC.refresh} Xem</button>
-      </div>
+      <div id="pk_bc_loc">${pkBcLoc()}</div>
       <div id="pk_bc_body" style="margin-top:12px"><div class="spinner"></div></div>
     </div>
     <div class="mf"><button class="btn" data-act="modalBack">Đóng</button></div>`, 'x');
-  attachDate(el('pk_bc_tu'), pkBcTu, { max: nay });
-  attachDate(el('pk_bc_den'), pkBcDen, { max: nay });
-  pkBcTai();
-}
-function pkBcNhanh(n) {
-  const nay = today();
-  pkBcDen = nay; pkBcTu = addDays(nay, -(n - 1));
-  attachDate(el('pk_bc_tu'), pkBcTu, { max: nay });
-  attachDate(el('pk_bc_den'), pkBcDen, { max: nay });
   pkBcTai();
 }
 async function pkBcTai() {
   const hop = el('pk_bc_body'); if (!hop) return;
-  pkBcTu = el('pk_bc_tu').dataset.iso || pkBcTu;
-  pkBcDen = el('pk_bc_den').dataset.iso || pkBcDen;
   hop.innerHTML = '<div class="spinner"></div>';
   let d;
-  try { d = await API.parkingReport(pkBcTu, pkBcDen); }
+  try { d = await API.parkingReport(pkBc.tu, pkBc.den); }
   catch (e) {
     hop.innerHTML = `<div class="bang-tin">${IC.alert} <span>${esc(e.message || 'Không tải được lịch sử gửi xe')}</span>
       <button class="btn sm" data-act="pkBcTai" style="margin-left:8px">${IC.refresh} Thử lại</button></div>`;

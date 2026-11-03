@@ -323,7 +323,7 @@ func (h *Handlers) parkingBaoCaoNgay(ctx context.Context, u *auth.User, c *gin.C
 	return db.RowsToMaps(rows)
 }
 
-// AdminParkingReports: GET /api/vehicles/parking-reports?status=new|all&from=&to= — quản trị xem.
+// AdminParkingReports: GET /api/vehicles/parking-reports?status=new|all&tu=&den= — quản trị xem.
 // status=new: mọi báo cáo chưa xem, không giới hạn ngày (cũ mấy vẫn phải xử lý).
 func (h *Handlers) AdminParkingReports(c *gin.Context) {
 	u := auth.CurrentUser(c)
@@ -336,27 +336,26 @@ func (h *Handlers) AdminParkingReports(c *gin.Context) {
 		cond = append(cond, "pr.status = 'new'")
 	case "", "all":
 		status = "all"
-		to = strings.TrimSpace(c.Query("to"))
+		var loi string
+		if from, to, loi = docKhoangNgay(c); loi != "" {
+			badRequest(c, loi)
+			return
+		}
 		if to == "" {
 			to = timeutil.Today()
 		}
-		from = strings.TrimSpace(c.Query("from"))
 		if from == "" {
 			from = parkingLuiNgay(to, 29) // mặc định 30 ngày gần nhất
 		}
-		if !valid.IsValidYmd(from) || !valid.IsValidYmd(to) {
-			badRequest(c, "Khoảng ngày không hợp lệ")
-			return
-		}
 		if from > to {
-			from, to = to, from
+			badRequest(c, loiKhoangNguoc(from, to))
+			return
 		}
 		if len(parkingDaySeq(from, to)) > parkingMaxNgay {
 			badRequest(c, "Khoảng xem tối đa "+itoa(parkingMaxNgay)+" ngày — thu hẹp lại rồi xem tiếp.")
 			return
 		}
-		params = append(params, from, to)
-		cond = append(cond, "pr.report_date BETWEEN $1 AND $2")
+		themKhoangNgay("pr.report_date", from, to, &cond, &params)
 	default:
 		badRequest(c, `Bộ lọc không hợp lệ: "`+status+`"`)
 		return

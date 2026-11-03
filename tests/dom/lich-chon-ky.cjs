@@ -46,6 +46,12 @@ const ok = (ten, dk, them = '') => {
     return n === 12;
   };
 
+  // Bộ lọc thời gian dùng chung: bấm "Tùy chỉnh" mới hiện ô chọn kỳ #ltg_<màn>_thang.
+  const moTuyChinh = async man => {
+    await page.click(`#ltg_${man} [data-args='["${man}","tuy-chinh"]']`);
+    await page.waitForTimeout(300);
+  };
+
   await page.goto('/tien-phong');
   await page.waitForTimeout(3000);
 
@@ -69,7 +75,8 @@ const ok = (ten, dk, them = '') => {
   // ── 2. Chỉ số điện ──────────────────────────────────────────────────────────────────
   await page.evaluate(() => electricForm());
   await page.waitForTimeout(2500);
-  if (await kiemO('e_month', 'Chỉ số điện')) await moLich('e_month', 'Chỉ số điện');
+  await moTuyChinh('dien');
+  if (await kiemO('ltg_dien_thang', 'Chỉ số điện')) await moLich('ltg_dien_thang', 'Chỉ số điện');
   await page.evaluate(() => closeModalNgay());
   await page.waitForTimeout(400);
 
@@ -94,7 +101,8 @@ const ok = (ten, dk, them = '') => {
   await page.evaluate(() => { maintTab = 'nhan'; renderMaintenance(); });
   await page.waitForTimeout(3000);
   ok('An ninh/Bảo trì: không còn dropdown chọn tháng', await page.locator('#maintBody select').count() === 0);
-  if (await kiemO('ho_month', 'An ninh/Bảo trì')) await moLich('ho_month', 'An ninh/Bảo trì');
+  await moTuyChinh('bienban');
+  if (await kiemO('ltg_bienban_thang', 'An ninh/Bảo trì')) await moLich('ltg_bienban_thang', 'An ninh/Bảo trì');
 
   ok('Không có lỗi JS', loiJS.length === 0, loiJS.slice(0, 2).join(' | '));
   await ctx.close(); await browser.close();

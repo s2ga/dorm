@@ -401,6 +401,11 @@ CREATE INDEX IF NOT EXISTS idx_students_room     ON students(room_id);
 CREATE INDEX IF NOT EXISTS idx_vehicles_student  ON vehicles(student_id);
 CREATE INDEX IF NOT EXISTS idx_invoices_deleted  ON invoices(deleted_at);
 CREATE INDEX IF NOT EXISTS idx_electric_month    ON electric_readings(month);
+-- Bộ lọc thời gian: lọc theo khoảng trên đúng cột / biểu thức ngày mà truy vấn dùng
+CREATE INDEX IF NOT EXISTS idx_logs_date          ON logs(date);
+CREATE INDEX IF NOT EXISTS idx_violations_date    ON violations(date);
+CREATE INDEX IF NOT EXISTS idx_students_ngay_vao  ON students ((COALESCE(check_in_date, planned_check_in)));
+CREATE INDEX IF NOT EXISTS idx_students_ngay_ra   ON students ((COALESCE(check_out_date, planned_check_out)));
 
 -- ===== Chốt chỉ số công-tơ GIỮA KỲ =====
 -- Khi có người trả phòng / chuyển đi giữa tháng, ghi lại chỉ số điện của phòng NGAY HÔM ĐÓ.
@@ -668,6 +673,7 @@ CREATE TABLE IF NOT EXISTS handover_reports (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_handover_reports_pending ON handover_reports (student_id, kind) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS idx_handover_reports_status  ON handover_reports (status, facility_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_handover_reports_student ON handover_reports (student_id, kind, id DESC);
+CREATE INDEX IF NOT EXISTS idx_handover_reports_ngay    ON handover_reports (actual_date);
 
 DO $ktx$
 DECLARE

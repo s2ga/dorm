@@ -603,6 +603,135 @@ function loiTaiO(id, cau) {
   o.addEventListener('input', go); o.addEventListener('change', go);
   o.scrollIntoView({ block: 'center' }); o.focus({ preventScroll: true });
 }
+
+/* ---- Bộ lọc thời gian dùng chung ----
+   Mọi màn lọc theo thời gian khai ở LTG_MAN. kieu: khoang (khoảng ngày) · thang (kỳ tháng) · nam (năm).
+   Giá trị là { tu, den } dạng YYYY-MM-DD, tính trọn ngày theo giờ Việt Nam; cả hai rỗng = tất cả.
+   Máy chủ lọc [tu 00:00, den + 1 ngày 00:00). Lựa chọn gần nhất nhớ theo màn, theo tài khoản, trên từng máy. */
+const LTG_NUT = {
+  'hom-nay': 'Hôm nay', 'hom-qua': 'Hôm qua', '7-ngay': '7 ngày qua', 'thang-nay': 'Tháng này',
+  'thang-truoc': 'Tháng trước', 'nam-nay': 'Năm nay', 'tat-ca': 'Tất cả',
+};
+const LTG_KIEU = {
+  khoang: ['hom-nay', 'hom-qua', '7-ngay', 'thang-nay', 'thang-truoc', 'nam-nay'],
+  thang: ['thang-nay', 'thang-truoc'],
+  nam: ['nam-nay'],
+};
+const LTG_MAN = {
+  phieu: { kieu: 'thang', macDinh: 'thang-nay' },
+  dien: { kieu: 'thang', macDinh: 'thang-nay' },
+  tamtru: { kieu: 'thang', macDinh: 'tat-ca', tatCa: true },
+  bienban: { kieu: 'thang', macDinh: 'thang-nay' },
+  doanhthu: { kieu: 'nam', macDinh: 'nam-nay' },
+  vipham: { kieu: 'nam', macDinh: 'tat-ca', tatCa: true },
+  nhatky: { kieu: 'khoang', macDinh: 'thang-nay', tatCa: true },
+  ravao: { kieu: 'khoang', macDinh: 'thang-nay', tatCa: true },
+  guixe: { kieu: 'khoang', macDinh: '7-ngay', bo: ['nam-nay'] },
+  baocao: { kieu: 'khoang', macDinh: 'thang-nay', bo: ['nam-nay'] },
+};
+const cuoiThang = ym => addDays(themThang(ym, 1) + '-01', -1);
+function khoangThoiGian(nut, moc = today()) {
+  const m = moc.slice(0, 7), y = moc.slice(0, 4);
+  switch (nut) {
+    case 'hom-nay': return { tu: moc, den: moc };
+    case 'hom-qua': { const d = addDays(moc, -1); return { tu: d, den: d }; }
+    case '7-ngay': return { tu: addDays(moc, -6), den: moc };
+    case 'thang-nay': return { tu: m + '-01', den: cuoiThang(m) };
+    case 'thang-truoc': { const t = themThang(m, -1); return { tu: t + '-01', den: cuoiThang(t) }; }
+    case 'nam-nay': return { tu: y + '-01-01', den: y + '-12-31' };
+    case 'tat-ca': return { tu: '', den: '' };
+  }
+  return null;
+}
+// ‹ ›: khoảng trọn năm / trọn tháng thì nhảy năm / tháng, còn lại nhảy đúng bằng độ dài khoảng.
+function dichKhoang(k, huong) {
+  const { tu, den } = k;
+  if (tu.slice(5) === '01-01' && den === tu.slice(0, 4) + '-12-31') {
+    const y = +tu.slice(0, 4) + huong;
+    return { tu: `${y}-01-01`, den: `${y}-12-31` };
+  }
+  if (tu.slice(8) === '01' && den === cuoiThang(tu.slice(0, 7))) {
+    const t = themThang(tu.slice(0, 7), huong);
+    return { tu: t + '-01', den: cuoiThang(t) };
+  }
+  const n = Math.round((Date.parse(den) - Date.parse(tu)) / 86400000) + 1;
+  return { tu: addDays(tu, huong * n), den: addDays(den, huong * n) };
+}
+const nhanKhoang = k => !k.tu ? 'Tất cả thời gian' : k.tu === k.den ? fmtDate(k.tu) : `${fmtDate(k.tu)} – ${fmtDate(k.den)}`;
+const _ltgNut = man => { const c = LTG_MAN[man]; return LTG_KIEU[c.kieu].filter(n => !(c.bo || []).includes(n)).concat(c.tatCa ? ['tat-ca'] : []); };
+const _ltgKhop = (man, k) => _ltgNut(man).find(n => { const r = khoangThoiGian(n); return r.tu === k.tu && r.den === k.den; }) || '';
+const _ltgKhoa = man => `ktx_loctg:${(Auth.user || {}).username || ''}:${man}`;
+// Lựa chọn đã nhớ của màn: nút chọn nhanh tính lại theo hôm nay ("Tháng này" sang tháng sau vẫn là tháng này),
+// khoảng tự chọn giữ đúng ngày. Chưa nhớ gì thì lấy mặc định của màn.
+function locTGDoc(man) {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(_ltgKhoa(man)) || 'null'); } catch (e) { s = null; }
+  if (s && s.nut && _ltgNut(man).includes(s.nut)) return khoangThoiGian(s.nut);
+  const ngay = /^\d{4}-\d{2}-\d{2}$/;
+  if (s && ngay.test(s.tu || '') && ngay.test(s.den || '') && s.tu <= s.den) return { tu: s.tu, den: s.den };
+  return khoangThoiGian(LTG_MAN[man].macDinh);
+}
+const _LTG = {};
+// Thanh lọc của màn `man` đang ở khoảng k; onDoi(k) chạy khi người dùng đổi. opt: { min, max } (YYYY-MM-DD).
+function locTG(man, k, onDoi, opt) {
+  const c = LTG_MAN[man], o = opt || {};
+  const s = _LTG[man] = Object.assign(_LTG[man] || {}, { k, onDoi, min: o.min || '', max: o.max || '' });
+  const khop = _ltgKhop(man, k);
+  const vuot = x => (s.max && x.tu > s.max) || (s.min && x.den < s.min);
+  const luiDuoc = !!k.tu && !vuot(dichKhoang(k, -1)), toiDuoc = !!k.tu && !vuot(dichKhoang(k, 1));
+  const tuyChinh = c.kieu !== 'nam' && (s.mo || (!khop && !!k.tu));
+  const vien = (n, chu, bat) => `<button type="button" class="btn sm ${bat ? 'pri' : ''}" aria-pressed="${bat}" data-act="locTGBam" data-args='["${man}","${n}"]'>${chu}</button>`;
+  const dich = (h, chu, nhan, duoc) => `<button type="button" class="btn sm ghost loc-tg-dich" data-act="locTGBam" data-args='["${man}","${h}"]' aria-label="${nhan}" title="${nhan}"${duoc ? '' : ' disabled'}>${chu}</button>`;
+  const oNgay = (dau, iso, nhan) => `<label class="loc-tg-o">${nhan} <input readonly class="date-in" id="ltg_${man}_${dau}" data-iso="${iso}" value="${iso ? fmtDate(iso) : ''}"
+    placeholder="Chọn ngày" aria-label="${nhan} ngày"${s.max ? ` data-max="${s.max}"` : ''}${s.min ? ` data-min="${s.min}"` : ''} data-act="locTGLich" data-args='["${man}","${dau}"]'></label>`;
+  const ym = (k.tu || today()).slice(0, 7);
+  const oTuyChinh = !tuyChinh ? '' : c.kieu === 'thang'
+    ? `<label class="loc-tg-o">Kỳ <input readonly class="date-in" id="ltg_${man}_thang" data-ym="${ym}" value="${monthLabel(ym)}" aria-label="Chọn kỳ"
+        ${s.max ? ` data-max="${s.max.slice(0, 7)}"` : ''}${s.min ? ` data-min="${s.min.slice(0, 7)}"` : ''} data-act="locTGLich" data-args='["${man}","thang"]'></label>`
+    : oNgay('tu', k.tu, 'Từ') + oNgay('den', k.den, 'Đến');
+  return `<div class="loc-tg" id="ltg_${man}" role="group" aria-label="Lọc theo thời gian">
+    <div class="loc-tg-ky">${dich('lui', '‹', 'Kỳ trước', luiDuoc)}<span class="loc-tg-khoang">${IC.calendar} ${nhanKhoang(k)}</span>${dich('toi', '›', 'Kỳ sau', toiDuoc)}</div>
+    <div class="loc-tg-nut">${_ltgNut(man).map(n => vien(n, LTG_NUT[n], khop === n)).join('')}${c.kieu === 'nam' ? '' : vien('tuy-chinh', 'Tùy chỉnh', tuyChinh)}</div>
+    ${oTuyChinh ? `<div class="loc-tg-tuy">${oTuyChinh}</div>` : ''}
+  </div>`;
+}
+function _ltgApDung(man, k) {
+  const s = _LTG[man];
+  const khop = _ltgKhop(man, k);
+  try { localStorage.setItem(_ltgKhoa(man), JSON.stringify(khop ? { nut: khop } : k)); } catch (e) { /* trình duyệt chặn bộ nhớ: vẫn lọc, chỉ không nhớ */ }
+  s.k = k;
+  s.onDoi(k);
+}
+function locTGBam(man, hd) {
+  const s = _LTG[man];
+  if (!s) return;
+  if (hd === 'tuy-chinh') {
+    s.mo = true;
+    const o = el('ltg_' + man);
+    if (o) o.outerHTML = locTG(man, s.k, s.onDoi, { min: s.min, max: s.max });
+    return;
+  }
+  const k = hd === 'lui' || hd === 'toi' ? dichKhoang(s.k, hd === 'lui' ? -1 : 1) : khoangThoiGian(hd);
+  if (!k) return;
+  s.mo = false;
+  _ltgApDung(man, k);
+}
+function locTGLich(man, dau) {
+  this.onchange = () => locTGNhap(man);
+  if (dau === 'thang') openMonthPicker(this); else openCalendar(this);
+}
+function locTGNhap(man) {
+  if (!_LTG[man]) return;
+  if (LTG_MAN[man].kieu === 'thang') {
+    const ym = el(`ltg_${man}_thang`).dataset.ym;
+    if (ym) _ltgApDung(man, { tu: ym + '-01', den: cuoiThang(ym) });
+    return;
+  }
+  const tu = el(`ltg_${man}_tu`).dataset.iso, den = el(`ltg_${man}_den`).dataset.iso;
+  if (!tu || !den) return;
+  if (tu > den) return loiTaiO(`ltg_${man}_den`, 'Ngày kết thúc phải từ ngày bắt đầu trở đi.');
+  _ltgApDung(man, { tu, den });
+}
 // Trần một tệp gửi lên: 25MB (owner chốt 12/08/2026). Body máy chủ để 36MB vì base64 phồng ~4/3.
 const TEP_TOI_DA_MB = 25;
 const TEP_NHAN = ['application/pdf', 'image/png', 'image/jpeg'];

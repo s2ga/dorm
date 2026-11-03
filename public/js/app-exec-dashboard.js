@@ -279,7 +279,6 @@ let _tamTruThang = '';
 let _tamTruTT = 'unregistered';
 function tamTruGo(tab) { _tamTruTab = TT_TAB.some(t => t[0] === tab) ? tab : 'chua'; _tamTruThang = ''; adminGo('tamtru'); }
 function tamTruTab(tab) { _tamTruTab = tab; viewTamTru(); }
-function tamTruTatCaThang() { _tamTruThang = ''; viewTamTru(); }
 function tamTruChonTT() { _tamTruTT = this.value === 'processing' ? 'processing' : 'unregistered'; viewTamTru(); }
 // Ô chọn tình trạng trong ba tab danh sách: chọn là lưu, hồ sơ chuyển sang tab tương ứng.
 const MAU_TAM_TRU = { processing: 'background:var(--amber-bg);color:var(--amber-ink)', registered: 'background:var(--green-bg);color:var(--green-ink)' };
@@ -367,8 +366,9 @@ function viewTamTru() {
     <div class="panel">
       <div class="pad" style="padding-bottom:0"><div class="seg-thu tab" role="group" aria-label="Tình trạng tạm trú" style="max-width:100%;overflow-x:auto">${tabs}</div></div>
       <div class="pad tt-bar">
-        <label class="flex" style="gap:8px;font-size:13.5px;white-space:nowrap">${IC.calendar} Tháng vào ở <input id="ttThang" aria-label="Tháng vào ở"></label>
-        <button class="btn sm ${!_tamTruThang ? 'pri' : ''}" data-act="tamTruTatCaThang" aria-pressed="${!_tamTruThang}">Tất cả tháng</button>
+        <span style="font-size:13.5px;white-space:nowrap">Tháng vào ở</span>
+        ${locTG('tamtru', _tamTruThang ? { tu: _tamTruThang + '-01', den: cuoiThang(_tamTruThang) } : { tu: '', den: '' },
+          k => { _tamTruThang = k.tu.slice(0, 7); viewTamTru(); })}
         ${laIn ? `<label class="flex" style="gap:8px;font-size:13.5px;white-space:nowrap">${IC.flag} Tình trạng
           <select id="ttTT" data-change="tamTruChonTT">${['unregistered', 'processing'].map(k => `<option value="${k}"${k === _tamTruTT ? ' selected' : ''}>${TT_TEN[k]} (${theoTT(k).length})</option>`).join('')}</select></label>` : ''}
       </div>
@@ -378,10 +378,6 @@ function viewTamTru() {
     ${missing.length ? `<details class="panel"><summary style="cursor:pointer;padding:14px 18px;font-weight:700;color:var(--red-ink,#b4432b)">${IC.alert} Thiếu ảnh CCCD (${missing.length})</summary>${bang(['Học viên', 'Phòng', 'Ngày vào', 'Ảnh CCCD'], missing.map(hangThieu).join(''))}</details>` : ''}` : ''}
   </div>
   ${ready.length ? `<div id="printArea"><div class="tt-doc"><div class="tt-grid">${ready.map(pair).join('')}</div></div></div>` : ''}`;
-  const o = el('ttThang');
-  attachMonth(o, _tamTruThang || curMonth());
-  if (!_tamTruThang) { o.value = ''; o.placeholder = 'Chọn tháng'; }
-  o.onchange = () => { _tamTruThang = o.dataset.ym; viewTamTru(); };
   tamTruDanhDauDoc();
   syncFilterUrl();
 }

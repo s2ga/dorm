@@ -151,16 +151,16 @@ const API = {
   parkingStranger: b => api('/maintenance/parking/stranger', { method: 'POST', body: b }),
   parkingFinish: date => api('/maintenance/parking/finish' + facAmp(false), { method: 'POST', body: { date } }),
   parkingUndo: id => api('/maintenance/parking/' + id, { method: 'DELETE' }),
-  parkingReport: (from, to) => api('/maintenance/parking/report?from=' + encodeURIComponent(from || '')
-    + '&to=' + encodeURIComponent(to || '') + facAmp(true)),
+  parkingReport: (tu, den) => api('/maintenance/parking/report?tu=' + encodeURIComponent(tu || '')
+    + '&den=' + encodeURIComponent(den || '') + facAmp(true)),
   // BL-120: báo cáo của an ninh (xe lạ / vắng nhiều ngày / khác); quản trị duyệt biển, xem báo cáo, số liệu chuông.
   parkingReportCreate: b => api('/maintenance/parking-reports', { method: 'POST', body: b }),
   parkingReportDelete: id => api('/maintenance/parking-reports/' + id, { method: 'DELETE' }),
   plateRequests: status => api('/vehicles/plate-requests?status=' + encodeURIComponent(status || 'pending') + facAmp(true)),
   approvePlateRequest: (id, note) => api('/vehicles/plate-requests/' + id + '/approve', { method: 'POST', body: { note } }),
   rejectPlateRequest: (id, note) => api('/vehicles/plate-requests/' + id + '/reject', { method: 'POST', body: { note } }),
-  parkingReportsAdmin: (status, from, to) => api('/vehicles/parking-reports?status=' + encodeURIComponent(status || 'new')
-    + '&from=' + encodeURIComponent(from || '') + '&to=' + encodeURIComponent(to || '') + facAmp(true)),
+  parkingReportsAdmin: (status, tu, den) => api('/vehicles/parking-reports?status=' + encodeURIComponent(status || 'new')
+    + '&tu=' + encodeURIComponent(tu || '') + '&den=' + encodeURIComponent(den || '') + facAmp(true)),
   parkingReportStatus: (id, status, note) => api('/vehicles/parking-reports/' + id + '/status', { method: 'POST', body: { status, note } }),
   parkingReportAssign: (id, b) => api('/vehicles/parking-reports/' + id + '/vehicle', { method: 'POST', body: b }),
   parkingAlerts: () => api('/vehicles/parking-alerts' + facAmp(false)),
@@ -170,7 +170,7 @@ const API = {
   updateAsset: (id, b) => api('/assets/' + id, { method: 'PUT', body: b }),
   deleteAsset: id => api('/assets/' + id, { method: 'DELETE' }),
 
-  // Nhận chuỗi type (tương thích cũ: API.logs('in')) HOẶC object { type, student_id, limit }.
+  // Nhận chuỗi type (tương thích cũ: API.logs('in')) HOẶC object { type, student_id, limit, tu, den }.
   // BL-11: student_id để SERVER lọc (không tải 500 dòng rồi .filter ở client).
   logs: opts => {
     const o = (opts && typeof opts === 'object') ? opts : { type: opts };
@@ -178,6 +178,8 @@ const API = {
     if (o.type) p.set('type', o.type);
     if (o.student_id) p.set('student_id', o.student_id);
     if (o.limit) p.set('limit', o.limit);
+    if (o.tu) p.set('tu', o.tu);
+    if (o.den) p.set('den', o.den);
     const s = p.toString();
     return api('/logs' + (s ? '?' + s : '') + facAmp(!!s));
   },
@@ -217,7 +219,11 @@ const API = {
   // Vi phạm / nhắc nhở
   violations: () => api('/violations' + facAmp(false)),
   violationsByStudent: id => api('/violations/student/' + id),
-  violationStats: year => api('/violations/stats' + (year ? '?year=' + year : '') + facAmp(!!year)),
+  // k = { tu, den }: số liệu trong khoảng (thiếu = mọi lần vi phạm). Số HV cần báo nhà trường luôn tính mọi lần.
+  violationStats: k => {
+    const q = k && k.tu ? `?tu=${encodeURIComponent(k.tu)}&den=${encodeURIComponent(k.den || '')}` : '';
+    return api('/violations/stats' + q + facAmp(!!q));
+  },
   createViolation: b => api('/violations', { method: 'POST', body: b }),
   updateViolation: (id, b) => api('/violations/' + id, { method: 'PUT', body: b }),
   deleteViolation: id => api('/violations/' + id, { method: 'DELETE' }),
@@ -231,7 +237,7 @@ const API = {
   // Admin: nhật ký + tài khoản nhân viên
   auditLog: (q = {}) => {
     const p = new URLSearchParams();
-    for (const k of ['limit', 'offset', 'user', 'from', 'to', 'method', 'path'])
+    for (const k of ['limit', 'offset', 'user', 'tu', 'den', 'method', 'path'])
       if (q[k] != null && q[k] !== '') p.set(k, q[k]);
     const s = p.toString();
     return api('/admin/audit' + (s ? '?' + s : ''));

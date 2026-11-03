@@ -336,12 +336,23 @@ async function notifySchool(studentId) {
   }
   if (el('overlay').classList.contains('show')) studentDetail(studentId); else veLaiNen();
 }
+let _vpKhoang = null;
 async function violationStatsModal() {
-  const st = await guard(() => API.violationStats(curMonth().slice(0, 4)));
+  _vpKhoang = _vpKhoang || locTGDoc('vipham');
+  const st = await guard(() => API.violationStats(_vpKhoang));
+  openModal(thongKeViPhamHTML(st), true);
+}
+function thongKeViPhamHTML(st) {
   const sev = k => (st.bySeverity.find(x => x.severity === k) || { c: 0 }).c;
-  openModal(`
+  const locNam = locTG('vipham', _vpKhoang, async k => {
+    _vpKhoang = k;
+    const moi = await guard(() => API.violationStats(k));
+    modalThay(thongKeViPhamHTML(moi));
+  }, { max: today().slice(0, 4) + '-12-31' });
+  return `
     <div class="mh"><h3>${IC.trendingUp} Thống kê vi phạm</h3><button class="x" aria-label="Đóng" data-act="modalBack">×</button></div>
     <div class="mb">
+      <div class="loc-tg-dong">${locNam}</div>
       <div class="kpis" style="margin-bottom:16px">
         <div class="kpi"><span class="ic ic-gray">${IC.alert}</span><div><div class="v">${st.total}</div><div class="l">Tổng lượt vi phạm</div></div></div>
         <div class="kpi"><span class="ic ic-red">${IC.inbox}</span><div><div class="v">${st.needMail}</div><div class="l">HV cần báo nhà trường (≥${st.threshold})</div></div></div>
@@ -356,7 +367,7 @@ async function violationStatsModal() {
         ${st.byType.map(x => `<tr><td>${esc(x.type_name || '—')}</td><td class="num">${x.c}</td></tr>`).join('')}
       </tbody></table></div>` : '<p class="muted">—</p>'}
     </div>
-    <div class="mf"><button class="btn" data-act="modalBack">Đóng</button></div>`, true);
+    <div class="mf"><button class="btn" data-act="modalBack">Đóng</button></div>`;
 }
 
 function approveForm(id) {
@@ -650,19 +661,21 @@ function depositSettlePrompt(id, refund) {
       <button class="btn pri" data-act="ghiKetQuaCocSauTra" data-args='[${id}]'>${IC.handCoins} Ghi kết quả xử lý cọc</button>
     </div>`);
 }
-let logFilter = 'all';
+let logFilter = 'all', logKhoang = null;
 async function viewCheckin() {
   el('topActions').innerHTML = `<button class="btn green" data-act="quickPick" data-args='["in"]'><span class="dot-svg dot-green">${IC.dot}</span> Nhận phòng</button><button class="btn danger" data-act="quickPick" data-args='["out"]'><span class="dot-svg" style="color:var(--red)">${IC.dot}</span> Trả phòng</button>`;
   el('content').innerHTML = '<div class="spinner"></div>';
-  const res = await API.logs({ type: logFilter === 'all' ? null : logFilter, limit: 500 }); // BL-21: lỗi -> reject -> adminGo bắt -> renderViewError
+  logKhoang = logKhoang || locTGDoc('ravao');
+  const res = await API.logs({ type: logFilter === 'all' ? null : logFilter, limit: 500, tu: logKhoang.tu, den: logKhoang.den }); // BL-21: lỗi -> reject -> adminGo bắt -> renderViewError
   const logs = res.rows || [], tong = res.total || logs.length;
   el('content').innerHTML = `
+    <div class="loc-tg-dong">${locTG('ravao', logKhoang, k => { logKhoang = k; viewCheckin(); })}</div>
     <div class="pill-row">
       <button class="btn sm ${logFilter === 'all' ? 'pri' : ''}" data-act="logGo" data-args='["all"]' aria-pressed="${logFilter === 'all'}">Tất cả</button>
       <button class="btn sm ${logFilter === 'in' ? 'pri' : ''}" data-act="logGo" data-args='["in"]' aria-pressed="${logFilter === 'in'}"><span class="dot-svg dot-green">${IC.dot}</span> Nhận phòng</button>
       <button class="btn sm ${logFilter === 'out' ? 'pri' : ''}" data-act="logGo" data-args='["out"]' aria-pressed="${logFilter === 'out'}"><span class="dot-svg" style="color:var(--red)">${IC.dot}</span> Trả phòng</button>
     </div>
-    <div class="panel"><div class="hd"><h2>Lịch sử ra / vào (${tong})</h2></div><div class="table-wrap">${logsTable(logs)}</div>
+    <div class="panel"><div class="hd"><h2>Lịch sử ra / vào (${tong})</h2></div><div class="table-wrap">${logs.length || !logKhoang.tu ? logsTable(logs) : `<div class="empty">${trongKhongKhop('lượt ra / vào nào')} ${nutXoaLoc(`data-act="locTGBam" data-args='["ravao","tat-ca"]'`)}</div>`}</div>
       ${logs.length < tong ? `<div class="pad muted" style="font-size:12px">${IC.info} Đang hiện ${logs.length} lượt gần nhất trong tổng số ${tong} lượt.</div>` : ''}</div>`;
   syncFilterUrl(); // BL-17: bộ lọc ra/vào (loai) lên URL
 }
@@ -680,4 +693,5 @@ function quickPick(type) {
 
 /* ---------- TIỀN PHÒNG / HÓA ĐƠN ---------- */
 let invMonth = curMonth(), invFilter = 'all', invSearch = '';
+let _invKyTuChon = false;   // người dùng đã tự chọn kỳ: không tự nhảy sang kỳ có phiếu nữa
 let invHienThanhVienNP = false;   // hiện cả phiếu 0đ của thành viên phòng thuê nguyên phòng

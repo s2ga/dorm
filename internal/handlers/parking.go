@@ -371,23 +371,23 @@ func (h *Handlers) ParkingPhoto(c *gin.Context) {
 	h.parkingPhotoTuBang(c, "parking_checks")
 }
 
-// ParkingReport: GET /api/maintenance/parking/report?from=&to= — ma trận xe × ngày + thống kê.
+// ParkingReport: GET /api/maintenance/parking/report?tu=&den= — ma trận xe × ngày + thống kê.
 func (h *Handlers) ParkingReport(c *gin.Context) {
 	u := auth.CurrentUser(c)
-	to := strings.TrimSpace(c.Query("to"))
+	from, to, loi := docKhoangNgay(c)
+	if loi != "" {
+		badRequest(c, loi)
+		return
+	}
 	if to == "" {
 		to = timeutil.Today()
 	}
-	from := strings.TrimSpace(c.Query("from"))
 	if from == "" {
 		from = parkingLuiNgay(to, 13) // mặc định 14 ngày gần nhất
 	}
-	if !valid.IsValidYmd(from) || !valid.IsValidYmd(to) {
-		badRequest(c, "Khoảng ngày không hợp lệ")
-		return
-	}
 	if from > to {
-		from, to = to, from
+		badRequest(c, loiKhoangNguoc(from, to))
+		return
 	}
 	ngayList := parkingDaySeq(from, to)
 	if len(ngayList) > parkingMaxNgay {

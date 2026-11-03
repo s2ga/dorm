@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -212,9 +211,6 @@ func (h *Handlers) DataHealth(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"guards": guards, "checks": out, "sach": sach})
 }
 
-// adminYmdFmt: kiểm ĐỊNH DẠNG 'YYYY-MM-DD' (không xét ngày có thật, khớp regex của Node). admin.routes.js:72-73
-var adminYmdFmt = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-
 // ListAudit: GET /api/admin/audit — nhật ký thao tác, lọc + phân trang. admin.routes.js:64-83
 func (h *Handlers) ListAudit(c *gin.Context) {
 	// limit = min(500, max(1, +limit || 200)); offset = max(0, +offset || 0). admin.routes.js:66-67
@@ -250,15 +246,12 @@ func (h *Handlers) ListAudit(c *gin.Context) {
 		params = append(params, strings.ToUpper(m))
 		cond = append(cond, "method = $"+itoa(len(params)))
 	}
-	// Lọc theo khoảng ngày (from/to là YYYY-MM-DD). to là trọn ngày -> so < to + 1 ngày. admin.routes.js:72-73
-	if f := c.Query("from"); adminYmdFmt.MatchString(f) {
-		params = append(params, f)
-		cond = append(cond, "at >= $"+itoa(len(params))+"::date")
+	tu, den, loi := docKhoangNgay(c)
+	if loi != "" {
+		badRequest(c, loi)
+		return
 	}
-	if t := c.Query("to"); adminYmdFmt.MatchString(t) {
-		params = append(params, t)
-		cond = append(cond, "at < ($"+itoa(len(params))+"::date + 1)")
-	}
+	themKhoangNgay("at", tu, den, &cond, &params)
 	if p := c.Query("path"); p != "" {
 		params = append(params, "%"+p+"%")
 		cond = append(cond, "path ILIKE $"+itoa(len(params)))

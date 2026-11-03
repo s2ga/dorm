@@ -78,7 +78,8 @@ func (h *Handlers) MaintHandovers(c *gin.Context) {
 		          WHERE er.room_id = s.room_id ORDER BY er.month DESC LIMIT 1) z) AS last_month_meter`
 	}
 
-	pIn := []interface{}{month}
+	pIn := []interface{}{}
+	thangIn := dieuKienThang("COALESCE(s.check_in_date, s.planned_check_in)", month, &pIn)
 	facIn := maintFacClause(u, c, &pIn, "s.facility_id")
 	// Kèm XE để an ninh đối chiếu biển thật với biển trên app ngay lúc cho nhận phòng.
 	rowsIn, err := h.pool().Query(ctx, `
@@ -90,7 +91,7 @@ func (h *Handlers) MaintHandovers(c *gin.Context) {
 		          FROM vehicles v WHERE v.student_id = s.id AND v.deleted_at IS NULL) AS vehicles,
 		       `+bienBan("checkin")+`
 		FROM students s LEFT JOIN rooms r ON r.id = s.room_id
-		WHERE s.deleted_at IS NULL AND to_char(COALESCE(s.check_in_date, s.planned_check_in),'YYYY-MM')=$1`+facIn+`
+		WHERE s.deleted_at IS NULL AND `+thangIn+facIn+`
 		ORDER BY COALESCE(s.check_in_date, s.planned_check_in), s.name`, pIn...)
 	if err != nil {
 		serverErr(c)
@@ -102,14 +103,15 @@ func (h *Handlers) MaintHandovers(c *gin.Context) {
 		return
 	}
 
-	pOut := []interface{}{month}
+	pOut := []interface{}{}
+	thangOut := dieuKienThang("COALESCE(s.check_out_date, s.planned_check_out)", month, &pOut)
 	facOut := maintFacClause(u, c, &pOut, "s.facility_id")
 	rowsOut, err := h.pool().Query(ctx, `
 		SELECT s.id, s.name, r.name AS room_name, COALESCE(s.check_out_date, s.planned_check_out) AS date,
 		       s.status, s.check_out_date, s.checkout_confirmed_at, s.checkout_actual_date, s.checkout_confirm_note,
 		       `+bienBan("checkout")+`
 		FROM students s LEFT JOIN rooms r ON r.id = s.room_id
-		WHERE s.deleted_at IS NULL AND to_char(COALESCE(s.check_out_date, s.planned_check_out),'YYYY-MM')=$1`+facOut+`
+		WHERE s.deleted_at IS NULL AND `+thangOut+facOut+`
 		ORDER BY COALESCE(s.check_out_date, s.planned_check_out), s.name`, pOut...)
 	if err != nil {
 		serverErr(c)
@@ -131,12 +133,14 @@ func (h *Handlers) MaintHandoversSummary(c *gin.Context) {
 	homNay := timeutil.Today()
 	ctx := c.Request.Context()
 
-	pCi := []interface{}{m, homNay}
+	pCi := []interface{}{}
+	thangCi := dieuKienThang("COALESCE(s.check_in_date, s.planned_check_in)", m, &pCi)
+	pCi = append(pCi, homNay)
 	fCi := maintFacClause(u, c, &pCi, "s.facility_id")
 	var ci int
 	if err := h.pool().QueryRow(ctx, `
 		SELECT COUNT(*)::int FROM students s
-		 WHERE s.deleted_at IS NULL AND to_char(COALESCE(s.check_in_date, s.planned_check_in),'YYYY-MM')=$1
+		 WHERE s.deleted_at IS NULL AND `+thangCi+`
 		   AND COALESCE(s.check_in_date, s.planned_check_in) <= $2::date
 		   AND s.checkin_confirmed_at IS NULL AND s.check_in_date IS NULL
 		   AND NOT EXISTS (SELECT 1 FROM handover_reports hr WHERE hr.student_id = s.id AND hr.kind = 'checkin' AND hr.status = 'pending')`+fCi, pCi...).Scan(&ci); err != nil {
@@ -144,12 +148,14 @@ func (h *Handlers) MaintHandoversSummary(c *gin.Context) {
 		return
 	}
 
-	pCo := []interface{}{m, homNay}
+	pCo := []interface{}{}
+	thangCo := dieuKienThang("COALESCE(s.check_out_date, s.planned_check_out)", m, &pCo)
+	pCo = append(pCo, homNay)
 	fCo := maintFacClause(u, c, &pCo, "s.facility_id")
 	var co int
 	if err := h.pool().QueryRow(ctx, `
 		SELECT COUNT(*)::int FROM students s
-		 WHERE s.deleted_at IS NULL AND to_char(COALESCE(s.check_out_date, s.planned_check_out),'YYYY-MM')=$1
+		 WHERE s.deleted_at IS NULL AND `+thangCo+`
 		   AND COALESCE(s.check_out_date, s.planned_check_out) <= $2::date
 		   AND s.checkout_confirmed_at IS NULL AND s.status <> 'out'
 		   AND NOT EXISTS (SELECT 1 FROM handover_reports hr WHERE hr.student_id = s.id AND hr.kind = 'checkout' AND hr.status = 'pending')`+fCo, pCo...).Scan(&co); err != nil {

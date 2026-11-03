@@ -107,7 +107,9 @@ async function viewServices() {
     // BL-120: đề nghị sửa biển của an ninh, báo cáo bãi xe, bản chốt hôm nay — phần này hỏng vẫn vẽ bảng xe.
     let deNghi = [], baoCao = [], cb = null, loiPk = '';
     try {
-      const [dn, bc, al] = await Promise.all([API.plateRequests('pending'), API.parkingReportsAdmin(pkAdminLoc), API.parkingAlerts()]);
+      pkAdminKhoang = pkAdminKhoang || locTGDoc('baocao');
+      const bcTheoNgay = pkAdminLoc === 'all' ? API.parkingReportsAdmin('all', pkAdminKhoang.tu, pkAdminKhoang.den) : API.parkingReportsAdmin('new');
+      const [dn, bc, al] = await Promise.all([API.plateRequests('pending'), bcTheoNgay, API.parkingAlerts()]);
       deNghi = dn.rows || []; baoCao = bc.rows || []; cb = al;
       // Vừa xem/xử lý xong một báo cáo thì chuông phải giảm theo — trước đây số mới chỉ nằm ở biến
       // cục bộ, ST.pkAlerts giữ số cũ tới lượt poll sau.
@@ -165,7 +167,8 @@ async function viewServices() {
 }
 
 /* ---- BL-120: phần bãi xe ở màn Gửi xe — bản chốt hôm nay, đề nghị sửa biển, báo cáo của an ninh ---- */
-let pkAdminLoc = 'new';   // bộ lọc báo cáo an ninh: 'new' (chưa xem, mọi ngày) | 'all' (30 ngày gần đây)
+let pkAdminLoc = 'new';   // bộ lọc báo cáo an ninh: 'new' (chưa xem, mọi ngày) | 'all' (theo khoảng ngày pkAdminKhoang)
+let pkAdminKhoang = null;
 function pkAdminLocGo(t) { pkAdminLoc = t; viewServices(); }
 function pkAdminPanels(deNghi, baoCao, cb) {
   const luc = iso => iso ? `${fmtDate(iso)} ${gioVN(iso)}` : '—';
@@ -177,7 +180,7 @@ function pkAdminPanels(deNghi, baoCao, cb) {
   const bd = (m, k) => { const [t, c] = m[k] || [k, 'gray']; return `<span class="badge ${c}">${esc(t)}</span>`; };
 
   const oNgay = `<div class="panel"><div class="hd"><h2>${IC.bike} Bãi xe hôm nay${cb ? ` — ${cb.co_mat} có · ${cb.vang} vắng · ${cb.chua_danh} chưa kiểm / ${cb.tong} xe` : ''}</h2></div><div class="pad">
-    ${dailies.length ? dailies.map(x => `<div class="bang-tin" style="border-color:var(--green)">${IC.checkCircle} <span>${x.facility_name ? `<strong>${esc(x.facility_name)}</strong> · ` : ''}An ninh <strong>${esc(x.closed_by)}</strong> chốt lúc <strong>${gio(x.closed_at)}</strong> · ${x.co_mat} có · ${x.vang} vắng · ${x.so_bao_cao} báo cáo${x.vang_lau ? ` · <strong>${x.vang_lau}</strong> xe vắng lâu` : ''}<br>${mailChu(x)}</span></div>`).join('')
+    ${dailies.length ? dailies.map(x => `<div class="bang-tin" style="border-color:var(--green)">${IC.checkCircle} <span>${x.facility_name ? `<strong>${esc(x.facility_name)}</strong> · ` : ''}An ninh <strong>${esc(x.closed_by)}</strong> chốt lúc <strong>${gioVN(x.closed_at)}</strong> · ${x.co_mat} có · ${x.vang} vắng · ${x.so_bao_cao} báo cáo${x.vang_lau ? ` · <strong>${x.vang_lau}</strong> xe vắng lâu` : ''}<br>${mailChu(x)}</span></div>`).join('')
     : cb && cb.chua_chot ? `<div class="bang-tin" style="border-color:var(--red);color:var(--red-ink)">${IC.alert} <span>Đã quá <strong>${esc(cb.alert_time)}</strong> mà an ninh <strong>chưa chốt bãi xe</strong> hôm nay.</span></div>`
       : `<div class="muted" style="font-size:13px">${IC.hourglass} An ninh chưa chốt lượt kiểm hôm nay${cb ? ` (chuông sẽ nhắc sau ${esc(cb.alert_time)})` : ''}.</div>`}
     ${vangLau.length ? `<div class="bang-tin" style="border-color:var(--red);margin-top:8px">${IC.alert} <span><strong>${vangLau.length}</strong> xe vắng liên tiếp từ ${cb.alert_days} ngày trở lên — hỏi chủ xe, xe không còn gửi thì ngưng để thôi tính phí và an ninh thôi điểm danh.</span></div>
@@ -209,7 +212,8 @@ function pkAdminPanels(deNghi, baoCao, cb) {
   window._pkBaoCao = baoCao;   // pkGanXeForm tra lại biển số / nội dung của báo cáo khi bấm ghi xe
   const oBaoCao = `<div class="panel" id="pk_panel_baocao"><div class="hd"><h2>${IC.flag} Báo cáo bãi xe từ an ninh (${baoCao.length})</h2>
       <div class="toolbar"><button class="btn sm ${pkAdminLoc === 'new' ? 'pri' : ''}" data-act="pkAdminLocGo" data-args='["new"]' aria-pressed="${pkAdminLoc === 'new'}">Chưa xem</button>
-      <button class="btn sm ${pkAdminLoc === 'all' ? 'pri' : ''}" data-act="pkAdminLocGo" data-args='["all"]' aria-pressed="${pkAdminLoc === 'all'}">30 ngày gần đây</button></div></div>
+      <button class="btn sm ${pkAdminLoc === 'all' ? 'pri' : ''}" data-act="pkAdminLocGo" data-args='["all"]' aria-pressed="${pkAdminLoc === 'all'}">Theo ngày</button></div></div>
+    ${pkAdminLoc === 'all' ? `<div class="pad" style="padding-bottom:0">${locTG('baocao', pkAdminKhoang, k => { pkAdminKhoang = k; viewServices(); }, { max: today() })}</div>` : ''}
     <div class="table-wrap card-tbl">${baoCao.length ? `<table><thead><tr><th>Ngày</th><th>Loại</th><th>Biển số</th><th>Nội dung</th><th>Người gửi</th><th>Trạng thái</th><th></th></tr></thead><tbody>
       ${baoCao.map(x => `<tr>
         <td data-label="Ngày" style="white-space:nowrap">${fmtDate(x.report_date)}</td><td data-label="Loại">${bd(LOAI, x.kind)}</td>
@@ -222,7 +226,7 @@ function pkAdminPanels(deNghi, baoCao, cb) {
           ${x.status === 'new' ? `<button class="btn sm" data-act="pkBcTrangThai" data-args='[${x.id},"seen"]'>Đã xem</button>` : ''}
           ${x.status !== 'done' ? `<button class="btn sm green" data-act="pkBcTrangThai" data-args='[${x.id},"done"]'>${IC.check} Đã xử lý</button>` : ''}
         </div></td></tr>`).join('')}
-    </tbody></table>` : `<div class="empty">${pkAdminLoc === 'new' ? 'Không có báo cáo nào chưa xem.' : 'Không có báo cáo nào trong 30 ngày gần đây.'}</div>`}</div></div>`;
+    </tbody></table>` : `<div class="empty">${pkAdminLoc === 'new' ? 'Không có báo cáo nào chưa xem.' : `Không có báo cáo nào trong khoảng ${nhanKhoang(pkAdminKhoang)}.`}</div>`}</div></div>`;
   return oNgay + oDeNghi + oBaoCao;
 }
 async function pkDuyetBien(id) {
@@ -425,10 +429,12 @@ const REV_AN_KHI_0 = ['other', 'deposit'];
 let _revData = [];   // doanh thu nam hien hanh — de exportRevenue() tu lay lai (khong nhoi vao data-args)
 async function viewRevenue() {
   el('content').innerHTML = '<div class="spinner"></div>';
-  let years, data;
+  let years, data, namDau, namCuoi;
   try {
-    years = await API.revenueYears();
-    if (years.length && !years.includes(revYear)) revYear = years[0];
+    years = (await API.revenueYears()).map(String);
+    namDau = years.length ? years.reduce((a, b) => (a < b ? a : b)) : revYear;
+    namCuoi = [today().slice(0, 4)].concat(years).reduce((a, b) => (a > b ? a : b));
+    if (years.length && (revYear < namDau || revYear > namCuoi)) revYear = years[0];
     data = await API.revenue(revYear);
   } catch (e) { return renderViewError('revenue', e); }
   _revData = data;
@@ -461,9 +467,11 @@ async function viewRevenue() {
       </div>`; }).join('')}
     </div></div>` : '';
 
+  const locNam = locTG('doanhthu', { tu: revYear + '-01-01', den: revYear + '-12-31' },
+    k => { revYear = k.tu.slice(0, 4); viewRevenue(); }, { min: namDau + '-01-01', max: namCuoi + '-12-31' });
   el('content').innerHTML = `
+    <div class="loc-tg-dong">${locNam}</div>
     <div class="cards">
-      <div class="stat"><div class="l">${IC.calendar} Năm</div><div class="v sm"><select id="ry" style="font-size:15px;font-weight:600;padding:6px 8px">${(years.length ? years : [revYear]).map(y => `<option value="${y}" ${y === revYear ? 'selected' : ''}>${y}</option>`).join('')}</select></div></div>
       <div class="stat"><div class="l">${IC.trendingUp} Tổng tiền đã lập phiếu</div><div class="v sm">${money(grand)}
         <div class="sub2" style="font-weight:500">${thangCuoi ? `đã lập tới tháng ${thangCuoi.slice(5)}/${thangCuoi.slice(0, 4)}` : 'chưa lập phiếu nào'}${coc ? ` · cọc giữ hộ ${money(coc)} (không tính doanh thu)` : ''}</div></div></div>
     </div>
@@ -499,7 +507,6 @@ async function viewRevenue() {
       </tbody></table></div>
       <div class="pad muted" style="font-size:12.5px">${IC.bulb} Mã sản phẩm Bravo chỉnh trong <a href="#" data-act="adminGo" data-args='["settings"]'>Cài đặt</a>. Số liệu = tổng tiền đã lập phiếu báo, gồm cả tiền cọc thu ở kỳ nhận phòng. Thu tiền thực tế do Bravo quản lý. Số HV xuất cảnh xem ở <a href="#" data-act="adminGo" data-args='["exec"]'>Điều hành</a>.</div>
     </div>`;
-  const ry = el('ry'); if (ry) ry.onchange = e => { revYear = e.target.value; viewRevenue(); };
   syncFilterUrl(); // BL-17: năm (đã nắn theo years có dữ liệu) lên URL
 }
 function exportRevenue() {
@@ -579,8 +586,8 @@ function fmtDT(v) {
   return `${fmtDate(v)} · ${g}`;
 }
 let auditLimit = 200;
-let auditFilter = { user: '', from: '', to: '', offset: 0 };
-function xoaLocNhatKy() { auditFilter = { user: '', from: '', to: '', offset: 0 }; viewAudit(); }
+let auditFilter = { user: '', tu: '', den: '', offset: 0 };
+function xoaLocNhatKy() { auditFilter.user = ''; auditFilter.offset = 0; locTGBam('nhatky', 'tat-ca'); }
 async function viewAudit() {
   el('topActions').innerHTML = `<button class="btn" data-act="viewAudit">${IC.refresh} Tải lại</button>`;
   el('content').innerHTML = '<div class="spinner"></div>';
@@ -602,17 +609,18 @@ async function viewAudit() {
     </tr>`;
   }).join('');
 
-  const dangLoc = auditFilter.user || auditFilter.from || auditFilter.to;
+  const dangLoc = auditFilter.user || auditFilter.tu || auditFilter.den;
   const tuTrang = offset + 1, denTrang = offset + rows.length;
+  const locNgay = locTG('nhatky', { tu: auditFilter.tu, den: auditFilter.den },
+    k => { auditFilter = { ...auditFilter, tu: k.tu, den: k.den, offset: 0 }; viewAudit(); });
   el('content').innerHTML = `
+    <div class="loc-tg-dong">${locNgay}</div>
     <div class="cards">
       <div class="stat"><div class="l">${IC.history} Tổng bản ghi ${dangLoc ? '(theo bộ lọc)' : ''}</div><div class="v sm">${total.toLocaleString('vi-VN')}</div></div>
     </div>
     <div class="panel"><div class="hd"><h2>${IC.history} Nhật ký thao tác</h2>
       <div class="flex" style="gap:8px;flex-wrap:wrap">
         <div class="search"><span class="i">${IC.search}</span><input id="auUser" placeholder="Lọc theo người dùng…" value="${esc(auditFilter.user)}"></div>
-        <label class="muted" style="font-size:12px;display:flex;align-items:center;gap:4px">Từ <input id="auFrom" style="padding:5px;width:118px"></label>
-        <label class="muted" style="font-size:12px;display:flex;align-items:center;gap:4px">Đến <input id="auTo" style="padding:5px;width:118px"></label>
         <button class="btn sm" id="auApply">${IC.search} Lọc</button>
         ${dangLoc ? nutXoaLoc('data-act="xoaLocNhatKy"') : ''}
         <select id="auLimit" style="padding:6px 8px;font-size:13px">
@@ -632,9 +640,7 @@ async function viewAudit() {
       </div>
       <div class="pad muted" style="font-size:12px">${IC.info} Nhật ký ghi lại đăng nhập, mọi thao tác thêm/sửa/xóa, và các lần bị từ chối. Mật khẩu, CCCD, ảnh được ẩn tự động.</div>
     </div>`;
-  attachDate(el('auFrom'), auditFilter.from);   // BL-50: lịch VN dd/mm/yyyy thay input type=date native (mm/dd/yyyy Mỹ)
-  attachDate(el('auTo'), auditFilter.to);
-  const apply = () => { auditFilter = { user: el('auUser').value.trim(), from: el('auFrom').dataset.iso || '', to: el('auTo').dataset.iso || '', offset: 0 }; viewAudit(); };
+  const apply = () => { auditFilter = { ...auditFilter, user: el('auUser').value.trim(), offset: 0 }; viewAudit(); };
   el('auApply').onclick = apply;
   el('auUser').addEventListener('keydown', e => { if (e.key === 'Enter') apply(); });
   el('auLimit').onchange = e => { auditLimit = +e.target.value; auditFilter.offset = 0; viewAudit(); };

@@ -27,6 +27,12 @@ func (h *Handlers) ListLogs(c *gin.Context) {
 		params = append(params, sid)
 		cond = append(cond, "l.student_id=$"+itoa(len(params)))
 	}
+	tu, den, loi := docKhoangNgay(c)
+	if loi != "" {
+		badRequest(c, loi)
+		return
+	}
+	themKhoangNgay("l.date", tu, den, &cond, &params)
 	scope.ApplyFacilityFilter(u, "s.facility_id", &cond, &params)
 
 	where := ""

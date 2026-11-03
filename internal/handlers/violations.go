@@ -299,19 +299,31 @@ func (h *Handlers) ViolationStats(c *gin.Context) {
 	if year == "" {
 		year = timeutil.Now().Format("2006")
 	}
+	if !isYyyy(year) {
+		badRequest(c, "Năm không hợp lệ (cần 4 chữ số).")
+		return
+	}
+	tu, den, loi := docKhoangNgay(c)
+	if loi != "" {
+		badRequest(c, loi)
+		return
+	}
 
-	// facBase: mỗi truy vấn dựng cond/params riêng, facility là tham số ĐẦU (khớp placeholder).
-	// violations.routes.js:115
-	facBase := func() ([]string, []interface{}) {
+	// facBase: mỗi truy vấn dựng cond/params riêng. ?tu=&den= chỉ áp cho số liệu hiển thị,
+	// needMail luôn tính trên mọi lần vi phạm.
+	facBase := func(theoKhoang bool) ([]string, []interface{}) {
 		cond := []string{"v.deleted_at IS NULL", "s.deleted_at IS NULL"}
 		params := []interface{}{}
 		scope.ApplyFacilityFilter(u, "s.facility_id", &cond, &params)
+		if theoKhoang {
+			themKhoangNgay("v.date", tu, den, &cond, &params)
+		}
 		return cond, params
 	}
 	const JV = "FROM violations v JOIN students s ON s.id=v.student_id"
 
 	// total
-	condT, pT := facBase()
+	condT, pT := facBase(true)
 	var total int
 	if err := h.pool().QueryRow(ctx,
 		"SELECT COUNT(*)::int c "+JV+" WHERE "+joinAnd(condT), pT...).Scan(&total); err != nil {
@@ -320,7 +332,7 @@ func (h *Handlers) ViolationStats(c *gin.Context) {
 	}
 
 	// bySeverity
-	condS, pS := facBase()
+	condS, pS := facBase(true)
 	rows, err := h.pool().Query(ctx,
 		"SELECT v.severity, COUNT(*)::int c "+JV+" WHERE "+joinAnd(condS)+" GROUP BY v.severity", pS...)
 	if err != nil {
@@ -334,7 +346,7 @@ func (h *Handlers) ViolationStats(c *gin.Context) {
 	}
 
 	// byType
-	condTy, pTy := facBase()
+	condTy, pTy := facBase(true)
 	rows, err = h.pool().Query(ctx,
 		"SELECT v.type_name, COUNT(*)::int c "+JV+" WHERE "+joinAnd(condTy)+" GROUP BY v.type_name ORDER BY c DESC", pTy...)
 	if err != nil {
@@ -347,9 +359,10 @@ func (h *Handlers) ViolationStats(c *gin.Context) {
 		return
 	}
 
-	// byMonth (lọc theo năm; year là tham số $1)
-	condMo := []string{"to_char(v.date,'YYYY')=$1", "v.deleted_at IS NULL", "s.deleted_at IS NULL"}
-	pMo := []interface{}{year}
+	// byMonth (lọc theo năm)
+	condMo := []string{"v.deleted_at IS NULL", "s.deleted_at IS NULL"}
+	pMo := []interface{}{}
+	themKhoangNgay("v.date", year+"-01-01", year+"-12-31", &condMo, &pMo)
 	scope.ApplyFacilityFilter(u, "s.facility_id", &condMo, &pMo)
 	rows, err = h.pool().Query(ctx,
 		"SELECT to_char(v.date,'YYYY-MM') AS month, COUNT(*)::int c "+JV+
@@ -365,29 +378,38 @@ func (h *Handlers) ViolationStats(c *gin.Context) {
 	}
 
 	// byStudent (kèm cảnh báo ngưỡng gửi nhà trường)
-	condBs, pBs := facBase()
-	rows, err = h.pool().Query(ctx,
-		`SELECT s.id, s.name, s.code, s.class_name, r.name AS room_name,
-		    COUNT(v.id)::int AS cnt,
-		    MAX(v.date) AS last_date,
-		    BOOL_OR(v.notified_school) AS notified
-		   `+JV+`
-		   LEFT JOIN rooms r ON r.id=s.room_id
-		   WHERE `+joinAnd(condBs)+`
-		   GROUP BY s.id, s.name, s.code, s.class_name, r.name
-		   ORDER BY cnt DESC, last_date DESC`, pBs...)
+	theoHocVien := func(theoKhoang bool) ([]map[string]interface{}, error) {
+		condBs, pBs := facBase(theoKhoang)
+		rows, err := h.pool().Query(ctx,
+			`SELECT s.id, s.name, s.code, s.class_name, r.name AS room_name,
+			    COUNT(v.id)::int AS cnt,
+			    MAX(v.date) AS last_date,
+			    BOOL_OR(v.notified_school) AS notified
+			   `+JV+`
+			   LEFT JOIN rooms r ON r.id=s.room_id
+			   WHERE `+joinAnd(condBs)+`
+			   GROUP BY s.id, s.name, s.code, s.class_name, r.name
+			   ORDER BY cnt DESC, last_date DESC`, pBs...)
+		if err != nil {
+			return nil, err
+		}
+		return db.RowsToMaps(rows)
+	}
+	byStudent, err := theoHocVien(true)
 	if err != nil {
 		serverErr(c)
 		return
 	}
-	byStudent, err := db.RowsToMaps(rows)
-	if err != nil {
-		serverErr(c)
-		return
+	moiLan := byStudent
+	if tu != "" || den != "" {
+		if moiLan, err = theoHocVien(false); err != nil {
+			serverErr(c)
+			return
+		}
 	}
 	// needMail: số HV đạt ngưỡng mà CHƯA báo. violations.routes.js:141
 	needMail := 0
-	for _, r := range byStudent {
+	for _, r := range moiLan {
 		notified := false
 		if b, ok := r["notified"].(bool); ok {
 			notified = b

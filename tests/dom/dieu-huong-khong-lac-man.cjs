@@ -56,15 +56,16 @@ const cho = async (page, dk, ms = 15000) => {
   ok('… menu sáng mục Tổng quan', t.menu === 'dashboard', t.menu);
   ok('… không có hộp nào mở', !t.modal);
 
-  const chon = await page.evaluate(() => curMonth());
-  await page.click('#ttThang');
-  await page.locator(`.cal-pop .mo-cell[data-ym="${chon}"]`).click();
+  const chon = await page.evaluate(() => themThang(curMonth(), -1));
+  await page.click('#ltg_tamtru [data-args=\'["tamtru","thang-truoc"]\']');
   await page.waitForTimeout(400);
-  t = await trang(page);
-  ok('Đổi tháng → tháng ghi lên URL', t.search.includes('thang=' + chon), t.search);
+  ok('Bấm "Tháng trước" → lọc đúng tháng trước', await page.evaluate(() => _tamTruThang) === chon, await page.evaluate(() => _tamTruThang));
   await page.reload(); await cho(page, x => x.title === 'Tạm trú');
-  const sauF5 = await page.evaluate(() => (document.getElementById('ttThang') || {}).dataset.ym);
-  ok('F5 → vẫn ở màn Tạm trú, đúng tháng đang xem', (await trang(page)).title === 'Tạm trú' && sauF5 === chon, `tháng=${sauF5} (mong ${chon})`);
+  await page.waitForSelector('#ltg_tamtru', { timeout: 15000 });
+  const sauF5 = await page.evaluate(() => _tamTruThang);
+  const nutBat = await page.locator('#ltg_tamtru [data-args=\'["tamtru","thang-truoc"]\']').getAttribute('aria-pressed');
+  ok('F5 → vẫn ở màn Tạm trú, nhớ đúng tháng đang xem', (await trang(page)).title === 'Tạm trú' && sauF5 === chon && nutBat === 'true',
+    `tháng=${sauF5} (mong ${chon}) · nút ${nutBat}`);
 
   const idHv = await page.evaluate(() => (ST.students.find(s => !s.deleted_at) || {}).id);
   if (!idHv) ok('Lưu hồ sơ từ màn Tạm trú (BỎ QUA: không có hồ sơ nào)', true);
@@ -75,7 +76,7 @@ const cho = async (page, dk, ms = 15000) => {
     await cho(page, x => !x.modal);
     await page.waitForTimeout(600);
     t = await trang(page);
-    const conTrang = await page.evaluate(() => !!document.getElementById('ttThang'));
+    const conTrang = await page.evaluate(() => !!document.getElementById('ltg_tamtru'));
     ok('Lưu hồ sơ mở từ màn Tạm trú → vẫn ở màn Tạm trú', t.title === 'Tạm trú' && conTrang, JSON.stringify(t));
   }
 

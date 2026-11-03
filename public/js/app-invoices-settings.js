@@ -35,7 +35,7 @@ async function viewInvoices() {
   const months = await guard(() => API.invoiceMonths());
   // Chỉ tự nhảy tới kỳ CÓ hóa đơn khi đang ở kỳ MẶC ĐỊNH (tháng hiện tại) mà nó chưa có hóa đơn.
   // Không ép nữa khi người dùng đã chọn kỳ khác — để chọn được cả kỳ chưa có hóa đơn (BL-53).
-  if (months.length && invMonth === curMonth() && !months.includes(invMonth)) invMonth = months[0];
+  if (!_invKyTuChon && months.length && invMonth === curMonth() && !months.includes(invMonth)) invMonth = months[0];
   const all = await guard(() => API.invoices(invMonth));
   _invAll = all;
   let ehist = { months: [], rooms: [] };
@@ -85,9 +85,11 @@ async function viewInvoices() {
       ${rfRows.map(r => `<tr><td data-label="Phòng"><strong>${esc(r.name || '—')}</strong></td><td class="num" data-label="Kỳ này">${moneyN(r.cur)}</td><td data-label="Chênh lệch">${moneyDelta(r.cur, r.prev)}</td></tr>`).join('')}
     </tbody></table></div></div>` : '';
 
+  const locKy = locTG('phieu', { tu: invMonth + '-01', den: cuoiThang(invMonth) },
+    k => { invMonth = k.tu.slice(0, 7); _invKyTuChon = true; viewInvoices(); });
   el('content').innerHTML = `
+    <div class="loc-tg-dong">${locKy}</div>
     <div class="cards">
-      <div class="stat"><div class="l">${IC.calendar} Kỳ</div><div class="v sm"><input id="im" style="font-size:15px;font-weight:600;padding:6px 8px;width:100%" title="Chọn kỳ (tháng)"></div></div>
       <div class="stat"><div class="l">${IC.receipt} Số phiếu</div><div class="v sm">${list.length}</div></div>
       <div class="stat"><div class="l">Tổng tiền phiếu (dự báo)</div><div class="v sm">${money(total)}</div></div>
     </div>
@@ -162,7 +164,6 @@ async function viewInvoices() {
     ${elecPanel}
     ${loiPhu.length ? `<p class="muted" style="font-size:12.5px">${IC.alert} Không tải được ${loiPhu.join(' và ')}.
       <button class="btn sm" data-act="viewInvoices" style="margin-left:6px">${IC.refresh} Thử lại</button></p>` : ''}`;
-  const im = el('im'); if (im) { attachMonth(im, invMonth); im.onchange = () => { invMonth = im.dataset.ym; viewInvoices(); }; }
   const iv = el('invs'); if (iv) { iv.addEventListener('input', () => { invSearch = iv.value; syncFilterUrl(); }); attachRowSearch(iv, 'invCount'); }
   // Dòng TỔNG phải cộng theo ĐÚNG danh sách đang lọc (tìm kiếm + phễu cột), không phải cả kỳ.
   // Gắn danh sách gốc + hook tính lại vào bảng; applyRowFilters sẽ gọi lại mỗi lần lọc đổi.
@@ -437,14 +438,12 @@ async function renderElectricForm(month) {
   modalThay(`
     <div class="mh"><h3>${IC.zap} Chỉ số điện theo tháng</h3><button class="x" aria-label="Đóng" data-act="modalBack">×</button></div>
     <div class="mb">
-      <div class="field"><label>Kỳ (tháng)</label><input id="e_month"></div>
+      <div class="loc-tg-dong">${locTG('dien', { tu: month + '-01', den: cuoiThang(month) }, k => renderElectricForm(k.tu.slice(0, 7)))}</div>
       <div class="hint">Nhập số cuối đọc vào cuối kỳ. Số đầu chỉ cần nhập lần đầu, tháng sau tự nối tiếp. Tiền điện kỳ này lên <strong>phiếu kỳ sau</strong> (tiền phòng thu trước, điện thu sau khi có số).</div>
       ${electricTable(rooms, lichSu)}
       <div id="chot_giua_ky">${chotGiuaKyHTML(month, reads, rooms)}</div>
     </div>
     <div class="mf"><button class="btn" data-act="modalBack">Đóng</button><button class="btn pri" data-act="saveElectric">Lưu chỉ số điện</button></div>`);
-  attachMonth(el('e_month'), month);
-  el('e_month').onchange = () => renderElectricForm(el('e_month').dataset.ym);
 }
 // Chốt giữa kỳ: chỉ số công-tơ hôm HV rời/chuyển phòng, nhập bù được cho lượt đã check-out.
 // Mốc TRƯỚC của một lần chốt = lần chốt liền trước trong kỳ, không có thì lấy chỉ số đầu kỳ.
@@ -591,7 +590,7 @@ async function luuTatCaChotGiuaKy() {
       i.value = '';                       // đã lưu -> đừng khôi phục lại vào bảng vừa vẽ
     } catch (e) { loi.push(`${i.dataset.mrten}: ${(e && e.message) || 'lỗi'}`); }
   }
-  await veLaiChotGiuaKy(el('e_month').dataset.ym || elecMonth);
+  await veLaiChotGiuaKy(elecMonth);
   if (loi.length) await thongBao(`Lưu được ${ok}/${o.length} ô.\n\nKhông lưu được:\n• ${loi.join('\n• ')}`);
   toast(loi.length ? `Lưu ${ok}/${o.length} ô — ${loi.length} ô lỗi` : `Đã chốt ${ok} chỉ số · tính lại ${hoaDon} phiếu báo`, loi.length ? 'err' : 'ok');
 }
@@ -618,14 +617,14 @@ async function luuChotGiuaKy(idx, roomId, date, studentId) {
   const r = await guard(() => API.saveMeterRead({ room_id: roomId, date, reading: +v, student_id: studentId || undefined }));
   if (inp) inp.value = '';
   toast(`Đã chốt chỉ số · tính lại ${r.recalculated} phiếu báo`);
-  await veLaiChotGiuaKy(el('e_month').dataset.ym || elecMonth);
+  await veLaiChotGiuaKy(elecMonth);
 }
 async function xoaChotGiuaKy(id) {
   const moTa = (this && this.dataset && this.dataset.mota) || 'này';
   if (!(await xacNhan(`Gỡ lần chốt ${moTa}? Phiếu báo liên quan sẽ được tính lại.`, { dongY: 'Gỡ lần chốt', nguyHiem: true }))) return;
   await guard(() => API.deleteMeterRead(id));
   toast('Đã gỡ lần chốt');
-  await veLaiChotGiuaKy(el('e_month').dataset.ym || elecMonth);
+  await veLaiChotGiuaKy(elecMonth);
 }
 async function saveElectric() {
   if (badElectricRooms().length) return toast('Có phòng "số cuối < số đầu" — sửa lại chỉ số điện trước khi lưu', 'err');
@@ -636,7 +635,7 @@ async function saveElectric() {
     + `Mỗi dòng chốt giữa kỳ có nút "Lưu" riêng — nút này chỉ lưu bảng chỉ số cuối kỳ phía trên.\n\n`
     + `Vẫn đóng và bỏ những ô đó?`, { dongY: 'Bỏ và đóng', huy: 'Ở lại', nguyHiem: true }))) return;
   const readings = readElectricInputs();
-  await guard(() => API.saveElectric({ month: el('e_month').dataset.ym, readings }));
+  await guard(() => API.saveElectric({ month: elecMonth, readings }));
   closeModal(); toast('Đã lưu chỉ số cuối kỳ');
 }
 const GEN_NHAN = {

@@ -64,15 +64,19 @@ const TEN_TAB = ['Chưa đăng ký', 'Đang xử lý', 'Đã hoàn thành', 'T�
   const chu = (await page.locator('#content').textContent() || '');
   ok('Không còn các dòng ghi chú cũ', !/xếp theo phòng rồi theo tên|thứ tự ảnh trên giấy|Bản in chỉ có ảnh|sẽ in/.test(chu));
 
-  console.log('\n-- Lọc tháng bằng lịch');
-  ok('Mặc định tất cả tháng: ô tháng trống, nút "Tất cả tháng" đang bật', await page.locator('#ttThang').inputValue() === ''
-    && await page.locator('[data-act="tamTruTatCaThang"]').getAttribute('aria-pressed') === 'true');
-  await page.click('#ttThang');
+  console.log('\n-- Lọc tháng bằng bộ lọc thời gian chung');
+  const nut = n => page.locator(`#ltg_tamtru [data-args='["tamtru","${n}"]']`);
+  ok('Mặc định tất cả tháng: nút "Tất cả" đang bật, ghi rõ "Tất cả thời gian"', await nut('tat-ca').getAttribute('aria-pressed') === 'true'
+    && /Tất cả thời gian/.test(await page.locator('#ltg_tamtru .loc-tg-khoang').textContent() || ''));
+  await nut('tuy-chinh').click();
   await page.waitForTimeout(300);
-  ok('Bấm ô tháng mở lịch 12 tháng', await page.locator('.cal-pop .mo-cell').count() === 12);
+  await page.click('#ltg_tamtru_thang');
+  await page.waitForTimeout(300);
+  ok('Tùy chỉnh → bấm ô kỳ mở lịch 12 tháng', await page.locator('.cal-pop .mo-cell').count() === 12);
   await page.locator(`.cal-pop .mo-cell[data-ym="${d.thang}"]`).click();
   await page.waitForTimeout(800);
-  ok('Chọn tháng → ghi lên đường dẫn', page.url().includes('thang=' + d.thang), page.url());
+  ok('Chọn tháng → lọc đúng tháng, nút "Tháng này" bật', await page.evaluate(() => _tamTruThang) === d.thang
+    && await nut('thang-nay').getAttribute('aria-pressed') === 'true', await page.evaluate(() => _tamTruThang));
 
   console.log('\n-- Tab Đang xử lý: ô chọn tình trạng');
   await page.click('#content .seg-thu.tab .seg:nth-child(2)');
@@ -118,7 +122,7 @@ const TEN_TAB = ['Chưa đăng ký', 'Đang xử lý', 'Đã hoàn thành', 'T�
   await page.waitForTimeout(400);
   ok('Trỏ chuột vào ảnh → hiện nút xoay, cắt', await doMo() === '1', await doMo());
   await page.mouse.move(5, 5);
-  ok('Đường dẫn ghi đủ tab + tháng + tình trạng', /tab=danh-sach-gui/.test(page.url()) && /tt=dang-xu-ly/.test(page.url()) && page.url().includes('thang=' + d.thang), page.url());
+  ok('Đường dẫn ghi đủ tab + tình trạng (tháng đã nhớ nên không cần ghi)', /tab=danh-sach-gui/.test(page.url()) && /tt=dang-xu-ly/.test(page.url()), page.url());
   await page.evaluate(() => { window.__soLanIn = 0; window.print = () => { window.__soLanIn++; }; });
   await page.click('#topActions [data-act="tamTruIn"]');
   await page.waitForTimeout(500);
@@ -128,11 +132,12 @@ const TEN_TAB = ['Chưa đăng ký', 'Đang xử lý', 'Đã hoàn thành', 'T�
   await page.waitForTimeout(3000);
   ok('F5 giữ đúng tab, tháng, tình trạng', await page.locator('#ttTT').inputValue().catch(() => '') === 'processing'
     && (await page.locator('#content .seg-thu.tab .seg.on').textContent() || '').startsWith(TEN_TAB[3])
-    && (await page.locator('#ttThang').inputValue()) === `Tháng ${d.thang.slice(5)}/${d.thang.slice(0, 4)}`);
+    && await page.evaluate(() => _tamTruThang) === d.thang);
 
-  await page.click('[data-act="tamTruTatCaThang"]');
+  await nut('tat-ca').click();
   await page.waitForTimeout(800);
-  ok('Bấm "Tất cả tháng" → bỏ lọc tháng', !page.url().includes('thang=') && await page.locator('#ttThang').inputValue() === '', page.url());
+  ok('Bấm "Tất cả" → bỏ lọc tháng', !page.url().includes('thang=') && await page.evaluate(() => _tamTruThang) === ''
+    && await nut('tat-ca').getAttribute('aria-pressed') === 'true', page.url());
 
   console.log('\n-- Điện thoại 390px');
   await page.setViewportSize({ width: 390, height: 844 });

@@ -282,8 +282,7 @@ func (h *Handlers) HandoverReportsList(c *gin.Context) {
 			badRequest(c, loiKy)
 			return
 		}
-		params = append(params, m)
-		cond = append(cond, "to_char(hr.actual_date,'YYYY-MM') = $"+itoa(len(params)))
+		cond = append(cond, dieuKienThang("hr.actual_date", m, &params))
 	}
 	hoFacCond(u, c, &cond, &params)
 	rows, err := h.pool().Query(c.Request.Context(), `

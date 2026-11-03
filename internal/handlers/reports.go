@@ -40,14 +40,14 @@ func (h *Handlers) RevenueReport(c *gin.Context) {
 	// Loại phiếu đã xoá VÀ phiếu của HỌC VIÊN ĐÃ XOÁ (js:25-28). Không thì tiền của HV đã xoá vẫn
 	// nằm trong doanh thu — khoản thu của người không còn tồn tại, không ai đi thu.
 	where := "WHERE i.deleted_at IS NULL AND s.deleted_at IS NULL"
-	// year phải đúng 4 chữ số; so tiền tố substr thay vì LIKE để tránh "?year=%" khớp mọi tháng (V2-70, js:29-34).
+	// year phải đúng 4 chữ số; lọc theo khoảng kỳ 'YYYY-01'..'YYYY-12' trên cột month (có index).
 	if year := c.Query("year"); year != "" {
 		if !isYyyy(year) {
 			badRequest(c, "Năm không hợp lệ (cần 4 chữ số).")
 			return
 		}
-		params = append(params, year)
-		where += " AND substr(i.month,1,4) = $" + itoa(len(params))
+		params = append(params, year+"-01", year+"-12")
+		where += " AND i.month BETWEEN $" + itoa(len(params)-1) + " AND $" + itoa(len(params))
 	}
 	where += reportsFacilityCond(u, c, &params)
 

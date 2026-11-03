@@ -1,5 +1,15 @@
 // === app-admin-core.js — tach tu app.js (CHANG 4 refactor). Classic script, GIU global scope cho onclick. ===
 // KHONG doi thu tu nap trong index.html; boot()/chong-bam/click-listener nam o app-portals-boot.js (cuoi).
+// Bộ lọc thời gian mỗi màn bắt đầu từ lựa chọn đã nhớ của tài khoản; đường dẫn có tham số thì FILTERS đè lên.
+function napBoLocDaNho() {
+  invMonth = locTGDoc('phieu').tu.slice(0, 7); _invKyTuChon = false;
+  elecMonth = locTGDoc('dien').tu.slice(0, 7);
+  _tamTruThang = locTGDoc('tamtru').tu.slice(0, 7);
+  revYear = locTGDoc('doanhthu').tu.slice(0, 4);
+  const nk = locTGDoc('nhatky');
+  auditFilter = { user: '', tu: nk.tu, den: nk.den, offset: 0 };
+  logKhoang = null; _vpKhoang = null; pkAdminKhoang = null; pkBc = null;
+}
 function renderAdmin() {
   _congDangMo = 'admin';
   const isAdmin = Auth.user.role === 'admin';
@@ -73,6 +83,7 @@ function renderAdmin() {
   // ?view= cũ (giữ tương thích link/bookmark cũ). adminGo {replace} sẽ nắn '/?view=students' thành '/hoc-vien'.
   const initial = (fromPath && fromPath !== 'dashboard') ? fromPath
     : (views.includes(legacy) ? legacy : (fromPath || 'dashboard'));
+  napBoLocDaNho();
   bootLoad(initial, { replace: true });
   startNotifPolling();
 }
@@ -423,39 +434,40 @@ const FILTERS = {
   },
   invoices: {
     read: q => {
-      invMonth = q.get('thang') || curMonth();
+      invMonth = q.get('thang') || locTGDoc('phieu').tu.slice(0, 7);
       invFilter = q.get('loc') || 'all';
       invSearch = q.get('q') || '';
     },
     write: () => {
       const p = new URLSearchParams();
-      if (invMonth && invMonth !== curMonth()) p.set('thang', invMonth);
+      if (invMonth && invMonth !== locTGDoc('phieu').tu.slice(0, 7)) p.set('thang', invMonth);
       if (invFilter && invFilter !== 'all') p.set('loc', invFilter);
       if (invSearch) p.set('q', invSearch);
       return p;
     },
   },
   revenue: {
-    read: q => { revYear = q.get('nam') || curMonth().slice(0, 4); },
+    read: q => { revYear = q.get('nam') || locTGDoc('doanhthu').tu.slice(0, 4); },
     write: () => {
       const p = new URLSearchParams();
-      if (revYear && revYear !== curMonth().slice(0, 4)) p.set('nam', revYear);
+      if (revYear && revYear !== locTGDoc('doanhthu').tu.slice(0, 4)) p.set('nam', revYear);
       return p;
     },
   },
   audit: {
     read: q => {
+      const nho = locTGDoc('nhatky'), coNgay = q.has('tu') || q.has('den');
       auditFilter = {
-        user: q.get('nguoi') || '', from: q.get('tu') || '', to: q.get('den') || '',
+        user: q.get('nguoi') || '',
+        tu: coNgay ? q.get('tu') || '' : nho.tu, den: coNgay ? q.get('den') || '' : nho.den,
         offset: +(q.get('offset') || 0) || 0,
       };
       auditLimit = +(q.get('limit') || 200) || 200;
     },
     write: () => {
-      const p = new URLSearchParams();
+      const p = new URLSearchParams(), nho = locTGDoc('nhatky');
       if (auditFilter.user) p.set('nguoi', auditFilter.user);
-      if (auditFilter.from) p.set('tu', auditFilter.from);
-      if (auditFilter.to) p.set('den', auditFilter.to);
+      if (auditFilter.tu !== nho.tu || auditFilter.den !== nho.den) { p.set('tu', auditFilter.tu); p.set('den', auditFilter.den); }
       if (auditFilter.offset) p.set('offset', String(auditFilter.offset));
       if (auditLimit && auditLimit !== 200) p.set('limit', String(auditLimit));
       return p;
@@ -496,14 +508,14 @@ const FILTERS = {
     read: q => {
       _tamTruTab = TT_TAB_URL[q.get('tab')] || 'chua';
       const t = q.get('thang') || '';
-      _tamTruThang = /^\d{4}-\d{2}$/.test(t) ? t : '';
+      _tamTruThang = /^\d{4}-\d{2}$/.test(t) ? t : q.has('thang') ? '' : locTGDoc('tamtru').tu.slice(0, 7);
       _tamTruTT = q.get('tt') === 'dang-xu-ly' ? 'processing' : 'unregistered';
     },
     write: () => {
       const p = new URLSearchParams();
       const slug = Object.keys(TT_TAB_URL).find(k => TT_TAB_URL[k] === _tamTruTab);
       if (_tamTruTab !== 'chua' && slug) p.set('tab', slug);
-      if (_tamTruThang) p.set('thang', _tamTruThang);
+      if (_tamTruThang !== locTGDoc('tamtru').tu.slice(0, 7)) p.set('thang', _tamTruThang);
       if (_tamTruTab === 'in' && _tamTruTT === 'processing') p.set('tt', 'dang-xu-ly');
       return p;
     },
