@@ -116,7 +116,7 @@ async function loadStudentPortal() {
 
     <div class="panel" id="pnHoTro"><div class="hd"><h2>${IC.handCoins} Hỗ trợ học viên</h2><button class="btn sm pri" data-act="damageForm">${IC.plus} Gửi yêu cầu</button></div><div class="table-wrap card-tbl">
       ${damage.length ? `<table><thead><tr><th>Ngày</th><th>Loại</th><th>Nội dung</th><th>Trạng thái</th></tr></thead><tbody>
-        ${damage.map(d => `<tr><td data-label="Ngày">${fmtDate(String(d.created_at).slice(0, 10))}</td><td data-label="Loại">${supCatBadge(d.category)}</td><td data-label="Nội dung"><strong>${esc(d.title)}</strong>${d.description ? `<div class="muted" style="font-size:12px">${esc(d.description)}</div>` : ''}</td><td data-label="Trạng thái">${d.status === 'done' ? '<span class="badge green">Đã xử lý</span>' : d.status === 'blocked' ? '<span class="badge red">Chưa xử lý được — liên hệ Ban Quản lý</span>' : d.status === 'processing' ? '<span class="badge blue">Đang xử lý</span>' : '<span class="badge amber">Mới</span>'}</td></tr>`).join('')}
+        ${damage.map(d => `<tr><td data-label="Ngày">${fmtDate(d.created_at)}</td><td data-label="Loại">${supCatBadge(d.category)}</td><td data-label="Nội dung"><strong>${esc(d.title)}</strong>${d.description ? `<div class="muted" style="font-size:12px">${esc(d.description)}</div>` : ''}</td><td data-label="Trạng thái">${d.status === 'done' ? '<span class="badge green">Đã xử lý</span>' : d.status === 'blocked' ? '<span class="badge red">Chưa xử lý được — liên hệ Ban Quản lý</span>' : d.status === 'processing' ? '<span class="badge blue">Đang xử lý</span>' : '<span class="badge amber">Mới</span>'}</td></tr>`).join('')}
       </tbody></table>` : `<div class="empty">${trongChuaCo('yêu cầu nào')}</div>`}
     </div></div>
 
@@ -126,7 +126,7 @@ async function loadStudentPortal() {
       profile.status !== 'in' ? '<p class="muted" style="margin:0">Bạn đã trả phòng.</p>' :
       `<p class="muted" style="margin:0">Cần báo trước 1 tháng để được hoàn cọc (trừ trường hợp xuất cảnh đột xuất).</p>`}
       ${coutReqs.filter(c => c.status !== 'pending').length ? `<div class="table-wrap card-tbl" style="margin-top:10px"><table><thead><tr><th>Ngày gửi</th><th>Ngày muốn trả</th><th>Trạng thái</th></tr></thead><tbody>
-        ${coutReqs.filter(c => c.status !== 'pending').map(c => `<tr><td>${fmtDate(String(c.created_at).slice(0, 10))}</td><td data-label="Ngày muốn trả">${fmtDate(c.desired_date)}</td><td data-label="Trạng thái">${c.status === 'done' ? '<span class="badge green">Đã duyệt</span>' : '<span class="badge gray">Từ chối</span>'}</td></tr>`).join('')}
+        ${coutReqs.filter(c => c.status !== 'pending').map(c => `<tr><td>${fmtDate(c.created_at)}</td><td data-label="Ngày muốn trả">${fmtDate(c.desired_date)}</td><td data-label="Trạng thái">${c.status === 'done' ? '<span class="badge green">Đã duyệt</span>' : '<span class="badge gray">Từ chối</span>'}</td></tr>`).join('')}
       </tbody></table></div>` : ''}
     </div></div>
 
@@ -313,7 +313,7 @@ function caDangTruc(from, to) {
   const phut = s => { const m = /^(\d{2}):(\d{2})$/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
   const f = phut(from), t = phut(to);
   if (f === null || t === null || f === t) return '';
-  const now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
+  const [gh, gm] = gioVN(new Date()).split(':').map(Number), cur = gh * 60 + gm;
   const trongCaNgay = f < t ? (cur >= f && cur < t) : (cur >= f || cur < t);   // ca vắt qua nửa đêm
   return trongCaNgay ? 'day' : 'night';
 }
@@ -441,7 +441,7 @@ function myServicesPanel(svc) {
     ${svc.dang_o ? `<div style="margin-top:10px"><button class="btn sm pri" data-act="dvXeForm">${IC.plus} Đăng ký gửi xe</button></div>` : ''}
     ${ganDay.length ? `<h4 style="margin:18px 0 6px">Đề nghị gần đây</h4><div class="table-wrap card-tbl"><table>
       <thead><tr><th>Ngày gửi</th><th>Đề nghị</th><th>Áp dụng</th><th>Kết quả</th></tr></thead><tbody>
-      ${ganDay.map(q => `<tr><td data-label="Ngày gửi">${fmtDate(String(q.requested_at).slice(0, 10))}</td><td data-label="Đề nghị">${dvViec(q)}</td>
+      ${ganDay.map(q => `<tr><td data-label="Ngày gửi">${fmtDate(q.requested_at)}</td><td data-label="Đề nghị">${dvViec(q)}</td>
         <td data-label="Áp dụng">${q.action === 'register' ? 'từ' : 'đến hết'} ${fmtDate(q.effective_date)}</td><td data-label="Kết quả">${dvKetQua(q)}</td></tr>`).join('')}
       </tbody></table></div>` : ''}
   </div></div>`;
@@ -806,7 +806,7 @@ async function loadMaintViec() {
     ${pending.length ? `<div class="panel"><div class="hd"><h2>${IC.wrench} Cần xử lý (${pending.length})</h2></div><div class="table-wrap card-tbl">
       <table><thead><tr><th>Ngày chuyển</th><th>Phòng</th><th>Nội dung</th><th>Người báo</th><th>Trạng thái</th><th></th></tr></thead><tbody>
         ${pending.map(t => `<tr>
-          <td data-label="Ngày chuyển">${fmtDate(String(t.assigned_at).slice(0, 10))}</td>
+          <td data-label="Ngày chuyển">${fmtDate(t.assigned_at)}</td>
           <td data-label="Phòng"><strong>${esc(t.room_name || '—')}</strong></td>
           <td data-label="Nội dung"><strong>${esc(t.title)}</strong>${t.description ? `<div class="muted" style="font-size:12px">${esc(t.description)}</div>` : ''}</td>
           <td data-label="Người báo">${esc(t.student_name || '—')}${t.student_phone ? `<div class="muted" style="font-size:11px">${esc(t.student_phone)}</div>` : ''}</td>
@@ -821,7 +821,7 @@ async function loadMaintViec() {
     </div></div>` : ''}
     ${!maintChiChuaXong && done.length ? `<div class="panel"><div class="hd"><h2>${IC.history} Đã hoàn thành (${done.length})</h2></div><div class="table-wrap card-tbl">
       <table><thead><tr><th>Ngày xong</th><th>Phòng</th><th>Nội dung</th><th>Ghi chú bảo trì</th></tr></thead><tbody>
-        ${done.map(t => `<tr><td data-label="Ngày xong">${fmtDate(String(t.resolved_at || t.assigned_at).slice(0, 10))}</td><td data-label="Phòng">${esc(t.room_name || '—')}</td><td data-label="Nội dung">${esc(t.title)}</td><td data-label="Ghi chú bảo trì" class="muted">${esc(t.admin_note || '—')}</td></tr>`).join('')}
+        ${done.map(t => `<tr><td data-label="Ngày xong">${fmtDate(t.resolved_at || t.assigned_at)}</td><td data-label="Phòng">${esc(t.room_name || '—')}</td><td data-label="Nội dung">${esc(t.title)}</td><td data-label="Ghi chú bảo trì" class="muted">${esc(t.admin_note || '—')}</td></tr>`).join('')}
       </tbody></table></div></div>` : ''}`;
 }
 /* ---- Bàn giao phòng (bảo trì xác nhận nhận/trả phòng thực tế) ---- */
@@ -842,7 +842,7 @@ function hoNut(x, laNhan) {
   }
   if (r && r.status === 'pending') {
     return `<span class="badge amber">${IC.hourglass} Chờ Ban Quản lý xác nhận</span>
-      <div class="muted" style="font-size:11px">Biên bản #${r.id} · ${esc(r.created_by || '')} · ${fmtDate(String(r.created_at).slice(0, 10))}</div>`;
+      <div class="muted" style="font-size:11px">Biên bản #${r.id} · ${esc(r.created_by || '')} · ${fmtDate(r.created_at)}</div>`;
   }
   const traLai = r && r.status === 'returned';
   return `${traLai ? `<div style="font-size:11px;color:var(--red-ink);white-space:normal;margin-bottom:4px">${IC.alert} Ban Quản lý trả lại: ${esc(r.review_note || '')}</div>` : ''}
@@ -863,7 +863,7 @@ async function loadHandovers(month) {
   const laNhan = maintTab === 'nhan';
   const esq = s => esc(String(s || '')).replace(/'/g, '&#39;');
   // Xa nhất là tháng sau (biên bản chỉ lập cho việc đã/đang tới), không giới hạn về quá khứ.
-  const thangToiDa = (() => { const dt = new Date(); dt.setDate(1); dt.setMonth(dt.getMonth() + 1); return dt.toISOString().slice(0, 7); })();
+  const thangToiDa = themThang(curMonth(), 1);
   // An ninh đứng trước mặt học viên: biển số và ngày đến đều đối chiếu được ngay, sai thì sửa tại chỗ.
   const oXe = x => {
     const xe = x.vehicles || [];
@@ -1090,11 +1090,10 @@ async function loadParkingCheck() {
         ${v.has_photo ? `<button class="btn sm ghost" title="Xem ảnh đã chụp" data-act="pkXemAnh" data-args='[${v.check_id}]'>${IC.search}</button>` : ''}${hanhDong}</div></td></tr>`;
   };
 
-  const gio = iso => { const t = new Date(iso); return isNaN(t) ? '' : `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
-  const mailChu = x => x.mail_sent_at ? `${IC.mail} email đã gửi lúc ${gio(x.mail_sent_at)}${x.mail_to ? ' tới ' + esc(x.mail_to) : ''}`
+  const mailChu = x => x.mail_sent_at ? `${IC.mail} email đã gửi lúc ${gioVN(x.mail_sent_at)}${x.mail_to ? ' tới ' + esc(x.mail_to) : ''}`
     : x.mail_error ? `<span title="${esc(x.mail_error)}">${IC.alert} email chưa gửi được — Ban Quản lý vẫn xem được báo cáo ở màn Gửi xe</span>` : `${IC.hourglass} đang gửi email…`;
   const oChot = (d.dailies || []).map(x => `<div class="bang-tin" style="border-color:var(--green);margin-top:10px">${IC.checkCircle}
-    <span>${x.facility_name ? `<strong>${esc(x.facility_name)}</strong> · ` : ''}Đã chốt lúc <strong>${gio(x.closed_at)}</strong> bởi <strong>${esc(x.closed_by)}</strong> ·
+    <span>${x.facility_name ? `<strong>${esc(x.facility_name)}</strong> · ` : ''}Đã chốt lúc <strong>${gioVN(x.closed_at)}</strong> bởi <strong>${esc(x.closed_by)}</strong> ·
     ${x.co_mat} có · ${x.vang} vắng · ${x.so_bao_cao} báo cáo${x.vang_lau ? ` · <strong>${x.vang_lau}</strong> xe vắng ≥ ${nguong} ngày` : ''}<br>${mailChu(x)}</span></div>`).join('');
   const daChot = (d.dailies || []).length > 0;
 
@@ -1778,7 +1777,7 @@ function closeCalendar() { if (_calEl) { _calEl.remove(); _calEl = null; documen
 function _calOutside(e) { if (_calEl && !_calEl.contains(e.target) && e.target !== _calEl._input) closeCalendar(); }
 function openCalendar(input) {
   closeCalendar();
-  const base = input.dataset.iso ? new Date(input.dataset.iso + 'T00:00:00') : new Date();
+  const base = new Date((input.dataset.iso || today()) + 'T00:00:00');
   let view = new Date(base.getFullYear(), base.getMonth(), 1);
   const cal = document.createElement('div'); cal.className = 'cal-pop'; cal._input = input;
   const pick = ds => { input.dataset.iso = ds; input.value = fmtDMY(ds); closeCalendar(); input.dispatchEvent(new Event('change')); };
@@ -1787,7 +1786,7 @@ function openCalendar(input) {
     const start = (new Date(y, m, 1).getDay() + 6) % 7; // Thứ 2 = 0
     const days = new Date(y, m + 1, 0).getDate();
     const sel = input.dataset.iso;
-    const nowY = new Date().getFullYear();
+    const nowY = +today().slice(0, 4);
     let cells = '';
     const max = input.dataset.max || '', min = input.dataset.min || '';
     for (let i = 0; i < start; i++) cells += '<span class="cal-d empty"></span>';
@@ -1826,7 +1825,7 @@ function openCalendar(input) {
     cal.querySelector('[data-nav="1"]').onclick = () => { view = new Date(y, m + 1, 1); render(); napThang(); };
     cal.querySelector('.cal-m').onchange = e => { view = new Date(y, +e.target.value, 1); render(); napThang(); };
     cal.querySelector('.cal-y').onchange = e => { view = new Date(+e.target.value, m, 1); render(); napThang(); };
-    cal.querySelector('[data-today]').onclick = () => { const t = new Date(); pick(`${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`); };
+    cal.querySelector('[data-today]').onclick = () => pick(today());
     cal.querySelector('[data-clear]').onclick = () => pick('');
   };
   // Nạp ma trận chỗ trống BẤT ĐỒNG BỘ rồi vẽ lại — chậm hay hỏng thì lịch vẫn mở ngay, chỉ thiếu số.

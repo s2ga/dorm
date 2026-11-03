@@ -1998,7 +1998,7 @@ async function refreshRulesDocStatus() {
   let m = null;
   try { m = (await API.mediaList()).find(x => x.key === 'noi-quy'); } catch {}
   const up = !!(m && m.uploaded);
-  st.innerHTML = up ? `${IC.checkCircle} Đã tải lên${m.updated_at ? ` <span class="muted">— cập nhật ${fmtDate(String(m.updated_at).slice(0, 10))}</span>` : ''} — học viên xem được ở trang <strong>Phòng của tôi</strong>.`
+  st.innerHTML = up ? `${IC.checkCircle} Đã tải lên${m.updated_at ? ` <span class="muted">— cập nhật ${fmtDate(m.updated_at)}</span>` : ''} — học viên xem được ở trang <strong>Phòng của tôi</strong>.`
     : 'Chưa có file. Học viên sẽ không thấy mục Nội quy.';
   st.className = up ? '' : 'muted';
   bt.innerHTML = `${up ? `<a class="btn sm" href="/api/public/doc/noi-quy" target="_blank" rel="noopener">Mở tệp</a>

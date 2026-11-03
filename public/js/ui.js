@@ -13,11 +13,30 @@ const ghiChuRaVao = n => ({ 'Check-in': 'Nhận phòng', 'Check-out': 'Trả ph�
 // Số kWh: 2 số lẻ, cắt số 0 thừa ở đuôi. Chốt 2 chứ không hơn vì hệ thống tài chính bên đối tác
 // chỉ nhận tới 2 số lẻ — ghi khác nhau là hai bên lệch số.
 const kwh = n => (Number(n) || 0).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// Ngày/giờ theo giờ Việt Nam (UTC+7) dù máy đặt múi giờ nào. Nhận Date hoặc mốc có múi giờ ("...Z" của máy chủ);
+// chuỗi ngày "YYYY-MM-DD" giữ nguyên.
+const _mocVN = v => {
+  const d = v instanceof Date ? v : /T.*(Z|[+-]\d{2}:?\d{2})$/.test(String(v)) ? new Date(v) : null;
+  return d && !isNaN(d) ? new Date(d.getTime() + 7 * 3600000) : null;
+};
+const ngayVN = v => {
+  if (!v) return '';
+  const t = _mocVN(v);
+  return t ? `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}` : String(v).slice(0, 10);
+};
+const gioVN = v => {
+  if (!v) return '';
+  const t = _mocVN(v), d = t ? null : new Date(v);
+  if (!t && isNaN(d)) return '';
+  const [h, m] = t ? [t.getUTCHours(), t.getUTCMinutes()] : [d.getHours(), d.getMinutes()];
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+};
+const today = () => ngayVN(new Date());
 const curMonth = () => today().slice(0, 7);
+const themThang = (ym, n) => { const t = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
 const prevKy = m => { const d = new Date(m + '-15T00:00:00'); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-function fmtDate(d) { if (!d) return '—'; const p = String(d).slice(0, 10).split('-'); return `${p[2]}/${p[1]}/${p[0]}`; }
+function fmtDate(d) { if (!d) return '—'; const p = ngayVN(d).split('-'); return `${p[2]}/${p[1]}/${p[0]}`; }
 // Tên người: hoa chữ cái đầu mỗi từ, phần còn lại thường, bỏ khoảng trắng thừa (khớp valid.TenChuan).
 const tenChuan = s => String(s == null ? '' : s).trim().split(/\s+/).filter(Boolean)
   .map(t => t[0].toUpperCase() + t.slice(1).toLowerCase()).join(' ');

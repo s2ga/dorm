@@ -168,9 +168,8 @@ async function viewServices() {
 let pkAdminLoc = 'new';   // bộ lọc báo cáo an ninh: 'new' (chưa xem, mọi ngày) | 'all' (30 ngày gần đây)
 function pkAdminLocGo(t) { pkAdminLoc = t; viewServices(); }
 function pkAdminPanels(deNghi, baoCao, cb) {
-  const gio = iso => { const t = new Date(iso); return isNaN(t) ? '' : `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
-  const luc = iso => iso ? `${fmtDate(String(iso).slice(0, 10))} ${gio(iso)}` : '—';
-  const mailChu = x => x.mail_sent_at ? `${IC.mail} email đã gửi ${gio(x.mail_sent_at)}${x.mail_to ? ' tới ' + esc(x.mail_to) : ''}`
+  const luc = iso => iso ? `${fmtDate(iso)} ${gioVN(iso)}` : '—';
+  const mailChu = x => x.mail_sent_at ? `${IC.mail} email đã gửi ${gioVN(x.mail_sent_at)}${x.mail_to ? ' tới ' + esc(x.mail_to) : ''}`
     : x.mail_error ? `<span style="color:var(--red-ink)" title="${esc(x.mail_error)}">${IC.alert} email chưa gửi được</span>` : `${IC.hourglass} đang gửi email…`;
   const dailies = (cb && cb.dailies) || [], vangLau = (cb && cb.vang_lau) || [];
   const LOAI = { stranger: ['Xe lạ', 'red'], absent_long: ['Vắng nhiều ngày', 'amber'], other: ['Khác', 'gray'] };
@@ -377,7 +376,7 @@ function dvAdminPanel(ds, loi, dv) {
           ? ` <strong>${esc(q.plate || q.vehicle_plate)}</strong>${q.vehicle_type ? ` <span class="muted">· ${esc(q.vehicle_type)}</span>` : ''}` : ''}</td>
         <td data-label="Áp dụng">${q.action === 'register' ? 'tính phí từ' : 'tính đến hết'} ${fmtDate(q.effective_date)}</td>
         <td data-label="Ghi chú" class="muted">${esc(q.note || '—')}</td>
-        <td data-label="Ngày gửi" class="muted" style="font-size:12px">${fmtDate(String(q.requested_at).slice(0, 10))}</td>
+        <td data-label="Ngày gửi" class="muted" style="font-size:12px">${fmtDate(q.requested_at)}</td>
         <td class="num"><div class="rowbtns" style="justify-content:flex-end;gap:4px">
           <button class="btn sm green" data-act="dvDuyet" data-args='[${q.id}]'>${IC.check} Duyệt</button>
           <button class="btn sm danger" data-act="dvTuChoiForm" data-args='[${q.id}]'>Từ chối</button>
@@ -575,10 +574,9 @@ function auditDetail(d) {
 }
 function fmtDT(v) {
   if (!v) return '—';
-  const d = new Date(v);
-  if (isNaN(d.getTime())) return String(v).slice(0, 16).replace('T', ' ');
-  const p = n => String(n).padStart(2, '0');
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} · ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const g = gioVN(v);
+  if (!g) return String(v).slice(0, 16).replace('T', ' ');
+  return `${fmtDate(v)} · ${g}`;
 }
 let auditLimit = 200;
 let auditFilter = { user: '', from: '', to: '', offset: 0 };
