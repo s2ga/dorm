@@ -1,5 +1,6 @@
 // Đính kèm bản scan hợp đồng: nhận ẢNH hoặc PDF, lưu KHOÁ S3 (không phải data URL trong CSDL),
 // và chỉ nhân viên hoặc chính chủ mới xem được.
+const { reqRaw } = require('../lib/harness');
 const P = '__test_scanhd';
 
 // PNG 1x1 và PDF tối thiểu — đủ chữ ký để qua kiểm magic bytes.
@@ -54,6 +55,20 @@ module.exports = {
     // ── Xem được ─────────────────────────────────────────────────────────────────────
     const xem = await t.api('GET', `/api/students/${sid}/contract-scan`, T);
     t.eq('Nhân viên xem được bản scan', xem.status, 200, `HTTP ${xem.status}`);
+
+    // ── Lưu về máy mang sẵn tên: số HĐ (dấu "/" đổi "-") + tên học viên ─────────────
+    const tenTep = async () => {
+      const r = await reqRaw(`/api/students/${sid}/contract-scan`, T);
+      const cd = r.headers.get('content-disposition') || '';
+      const m = cd.match(/filename\*=utf-8''([^;]+)/i) || cd.match(/filename="?([^";]+)"?/);
+      return { cd, ten: m ? decodeURIComponent(m[1]) : '' };
+    };
+    let f = await tenTep();
+    t.ok('Vẫn mở thẳng trong tab (inline)', /^inline/.test(f.cd), f.cd);
+    t.eq('Chưa có số HĐ → "Hợp đồng - <tên>.pdf"', f.ten, `Hợp đồng - ${P} An.pdf`, f.cd);
+    await t.db.query(`UPDATE students SET contract_no='99/2026/HĐKTX-E2' WHERE id=$1`, [sid]);
+    f = await tenTep();
+    t.eq('Có số HĐ → "<số HĐ> - <tên>.pdf", "/" đổi thành "-"', f.ten, `99-2026-HĐKTX-E2 - ${P} An.pdf`, f.cd);
 
     // ── Gỡ ───────────────────────────────────────────────────────────────────────────
     const go = await t.api('DELETE', `/api/students/${sid}/contract-scan`, T);

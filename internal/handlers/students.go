@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"mime"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -892,9 +893,42 @@ func (h *Handlers) StudentContractScan(c *gin.Context) {
 	if !ok {
 		return
 	}
-	// inline: PDF/ảnh mở thẳng trong tab, không ép tải về.
-	c.Header("Content-Disposition", "inline")
+	// inline: PDF/ảnh mở thẳng trong tab, không ép tải về; filename là tên gợi ý khi lưu về máy.
+	id, _ := strconv.Atoi(c.Param("id"))
+	var ten, soHD, khoa string
+	_ = h.pool().QueryRow(c.Request.Context(),
+		"SELECT COALESCE(name,''), COALESCE(contract_no,''), COALESCE(contract_scan,'') FROM students WHERE id=$1", id).
+		Scan(&ten, &soHD, &khoa)
+	cd := mime.FormatMediaType("inline", map[string]string{"filename": tenTepHopDong(soHD, ten, strings.TrimPrefix(filepath.Ext(khoa), "."))})
+	if cd == "" {
+		cd = "inline"
+	}
+	c.Header("Content-Disposition", cd)
 	studentsTraTep(c, obj, "application/octet-stream")
+}
+
+// tenTepHopDong: "<số HĐ> - <tên HV>.<đuôi>"; chưa có số HĐ thì "Hợp đồng - <tên HV>".
+// Ký tự Windows không cho đặt trong tên tệp (số HĐ có "/") đổi thành "-".
+func tenTepHopDong(soHD, ten, duoi string) string {
+	dau := strings.TrimSpace(soHD)
+	if dau == "" || strings.EqualFold(dau, "x") {
+		dau = "Hợp đồng"
+	}
+	if t := strings.TrimSpace(ten); t != "" {
+		dau += " - " + t
+	}
+	var b strings.Builder
+	for _, r := range dau {
+		if r < 32 || strings.ContainsRune(`\/:*?"<>|`, r) {
+			r = '-'
+		}
+		b.WriteRune(r)
+	}
+	kq := strings.TrimRight(strings.Join(strings.Fields(b.String()), " "), ". ")
+	if duoi != "" {
+		kq += "." + duoi
+	}
+	return kq
 }
 
 // UploadContractScan: POST /:id/contract-scan (admin,staff) — nhận ẢNH hoặc PDF dạng data URL.
