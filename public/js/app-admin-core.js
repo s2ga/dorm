@@ -4,7 +4,7 @@
 function napBoLocDaNho() {
   invMonth = locTGDoc('phieu').tu.slice(0, 7); _invKyTuChon = false;
   elecMonth = locTGDoc('dien').tu.slice(0, 7);
-  _tamTruThang = locTGDoc('tamtru').tu.slice(0, 7);
+  _tamTruKhoang = locTGDoc('tamtru');
   revYear = locTGDoc('doanhthu').tu.slice(0, 4);
   const nk = locTGDoc('nhatky');
   auditFilter = { user: '', tu: nk.tu, den: nk.den, offset: 0 };
@@ -503,19 +503,19 @@ const FILTERS = {
       return p;
     },
   },
-  // Tạm trú: tab đang mở + tháng vào ở (không có = tất cả tháng). tt=dang-xu-ly: tab in đang in lại đợt đã gửi.
+  // Tạm trú: tab đang mở + khoảng ngày vào ở tu/den (trống = không chặn đầu đó). tt=dang-xu-ly: tab in đang in lại đợt đã gửi.
   tamtru: {
     read: q => {
       _tamTruTab = TT_TAB_URL[q.get('tab')] || 'chua';
-      const t = q.get('thang') || '';
-      _tamTruThang = /^\d{4}-\d{2}$/.test(t) ? t : q.has('thang') ? '' : locTGDoc('tamtru').tu.slice(0, 7);
+      const ngay = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '';
+      _tamTruKhoang = q.has('tu') || q.has('den') ? { tu: ngay(q.get('tu')), den: ngay(q.get('den')) } : locTGDoc('tamtru');
       _tamTruTT = q.get('tt') === 'dang-xu-ly' ? 'processing' : 'unregistered';
     },
     write: () => {
-      const p = new URLSearchParams();
+      const p = new URLSearchParams(), nho = locTGDoc('tamtru');
       const slug = Object.keys(TT_TAB_URL).find(k => TT_TAB_URL[k] === _tamTruTab);
       if (_tamTruTab !== 'chua' && slug) p.set('tab', slug);
-      if (_tamTruThang !== locTGDoc('tamtru').tu.slice(0, 7)) p.set('thang', _tamTruThang);
+      if (_tamTruKhoang.tu !== nho.tu || _tamTruKhoang.den !== nho.den) { p.set('tu', _tamTruKhoang.tu); p.set('den', _tamTruKhoang.den); }
       if (_tamTruTab === 'in' && _tamTruTT === 'processing') p.set('tt', 'dang-xu-ly');
       return p;
     },

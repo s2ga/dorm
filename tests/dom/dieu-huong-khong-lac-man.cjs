@@ -56,16 +56,16 @@ const cho = async (page, dk, ms = 15000) => {
   ok('… menu sáng mục Tổng quan', t.menu === 'dashboard', t.menu);
   ok('… không có hộp nào mở', !t.modal);
 
-  const chon = await page.evaluate(() => themThang(curMonth(), -1));
-  await page.click('#ltg_tamtru [data-args=\'["tamtru","thang-truoc"]\']');
+  const chon = await page.evaluate(() => ({ tu: addDays(today(), -40), den: addDays(today(), -10) }));
+  await page.evaluate(k => { el('ltg_tamtru_tu').dataset.iso = k.tu; el('ltg_tamtru_den').dataset.iso = k.den; locTGNhap('tamtru'); }, chon);
   await page.waitForTimeout(400);
-  ok('Bấm "Tháng trước" → lọc đúng tháng trước', await page.evaluate(() => _tamTruThang) === chon, await page.evaluate(() => _tamTruThang));
+  ok('Chọn Từ / Đến → lọc đúng khoảng', JSON.stringify(await page.evaluate(() => _tamTruKhoang)) === JSON.stringify(chon), JSON.stringify(await page.evaluate(() => _tamTruKhoang)));
   await page.reload(); await cho(page, x => x.title === 'Tạm trú');
   await page.waitForSelector('#ltg_tamtru', { timeout: 15000 });
-  const sauF5 = await page.evaluate(() => _tamTruThang);
-  const nutBat = await page.locator('#ltg_tamtru [data-args=\'["tamtru","thang-truoc"]\']').getAttribute('aria-pressed');
-  ok('F5 → vẫn ở màn Tạm trú, nhớ đúng tháng đang xem', (await trang(page)).title === 'Tạm trú' && sauF5 === chon && nutBat === 'true',
-    `tháng=${sauF5} (mong ${chon}) · nút ${nutBat}`);
+  const sauF5 = await page.evaluate(() => _tamTruKhoang);
+  const oTu = await page.locator('#ltg_tamtru_tu').getAttribute('data-iso');
+  ok('F5 → vẫn ở màn Tạm trú, nhớ đúng khoảng đang xem', (await trang(page)).title === 'Tạm trú' && JSON.stringify(sauF5) === JSON.stringify(chon) && oTu === chon.tu,
+    `khoảng=${JSON.stringify(sauF5)} (mong ${JSON.stringify(chon)}) · ô Từ ${oTu}`);
 
   const idHv = await page.evaluate(() => (ST.students.find(s => !s.deleted_at) || {}).id);
   if (!idHv) ok('Lưu hồ sơ từ màn Tạm trú (BỎ QUA: không có hồ sơ nào)', true);

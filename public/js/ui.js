@@ -606,6 +606,7 @@ function loiTaiO(id, cau) {
 
 /* ---- Bộ lọc thời gian dùng chung ----
    Mọi màn lọc theo thời gian khai ở LTG_MAN. kieu: khoang (khoảng ngày) · thang (kỳ tháng) · nam (năm).
+   chiKhoang: chỉ hai ô Từ / Đến, không nút chọn nhanh; bỏ trống một đầu = không chặn đầu đó.
    Giá trị là { tu, den } dạng YYYY-MM-DD, tính trọn ngày theo giờ Việt Nam; cả hai rỗng = tất cả.
    Máy chủ lọc [tu 00:00, den + 1 ngày 00:00). Lựa chọn gần nhất nhớ theo màn, theo tài khoản, trên từng máy. */
 const LTG_NUT = {
@@ -620,7 +621,7 @@ const LTG_KIEU = {
 const LTG_MAN = {
   phieu: { kieu: 'thang', macDinh: 'thang-nay' },
   dien: { kieu: 'thang', macDinh: 'thang-nay' },
-  tamtru: { kieu: 'thang', macDinh: 'tat-ca', tatCa: true },
+  tamtru: { kieu: 'khoang', macDinh: 'tat-ca', chiKhoang: true },
   bienban: { kieu: 'thang', macDinh: 'thang-nay' },
   doanhthu: { kieu: 'nam', macDinh: 'nam-nay' },
   vipham: { kieu: 'nam', macDinh: 'tat-ca', tatCa: true },
@@ -658,7 +659,7 @@ function dichKhoang(k, huong) {
   return { tu: addDays(tu, huong * n), den: addDays(den, huong * n) };
 }
 const nhanKhoang = k => !k.tu ? 'Tất cả thời gian' : k.tu === k.den ? fmtDate(k.tu) : `${fmtDate(k.tu)} – ${fmtDate(k.den)}`;
-const _ltgNut = man => { const c = LTG_MAN[man]; return LTG_KIEU[c.kieu].filter(n => !(c.bo || []).includes(n)).concat(c.tatCa ? ['tat-ca'] : []); };
+const _ltgNut = man => { const c = LTG_MAN[man]; return c.chiKhoang ? [] : LTG_KIEU[c.kieu].filter(n => !(c.bo || []).includes(n)).concat(c.tatCa ? ['tat-ca'] : []); };
 const _ltgKhop = (man, k) => _ltgNut(man).find(n => { const r = khoangThoiGian(n); return r.tu === k.tu && r.den === k.den; }) || '';
 const _ltgKhoa = man => `ktx_loctg:${(Auth.user || {}).username || ''}:${man}`;
 // Lựa chọn đã nhớ của màn: nút chọn nhanh tính lại theo hôm nay ("Tháng này" sang tháng sau vẫn là tháng này),
@@ -668,6 +669,10 @@ function locTGDoc(man) {
   try { s = JSON.parse(localStorage.getItem(_ltgKhoa(man)) || 'null'); } catch (e) { s = null; }
   if (s && s.nut && _ltgNut(man).includes(s.nut)) return khoangThoiGian(s.nut);
   const ngay = /^\d{4}-\d{2}-\d{2}$/;
+  if (LTG_MAN[man].chiKhoang) {
+    const tu = s && ngay.test(s.tu || '') ? s.tu : '', den = s && ngay.test(s.den || '') ? s.den : '';
+    return tu && den && tu > den ? khoangThoiGian('tat-ca') : { tu, den };
+  }
   if (s && ngay.test(s.tu || '') && ngay.test(s.den || '') && s.tu <= s.den) return { tu: s.tu, den: s.den };
   return khoangThoiGian(LTG_MAN[man].macDinh);
 }
@@ -684,6 +689,10 @@ function locTG(man, k, onDoi, opt) {
   const dich = (h, chu, nhan, duoc) => `<button type="button" class="btn sm ghost loc-tg-dich" data-act="locTGBam" data-args='["${man}","${h}"]' aria-label="${nhan}" title="${nhan}"${duoc ? '' : ' disabled'}>${chu}</button>`;
   const oNgay = (dau, iso, nhan) => `<label class="loc-tg-o">${nhan} <input readonly class="date-in" id="ltg_${man}_${dau}" data-iso="${iso}" value="${iso ? fmtDate(iso) : ''}"
     placeholder="Chọn ngày" aria-label="${nhan} ngày"${s.max ? ` data-max="${s.max}"` : ''}${s.min ? ` data-min="${s.min}"` : ''} data-act="locTGLich" data-args='["${man}","${dau}"]'></label>`;
+  if (c.chiKhoang) {
+    return `<div class="loc-tg" id="ltg_${man}" role="group" aria-label="Lọc theo khoảng ngày">${oNgay('tu', k.tu, 'Từ')}${oNgay('den', k.den, 'Đến')}${k.tu || k.den
+      ? `<button type="button" class="btn sm ghost" data-act="locTGBam" data-args='["${man}","tat-ca"]'>Xoá lọc</button>` : ''}</div>`;
+  }
   const ym = (k.tu || today()).slice(0, 7);
   const oTuyChinh = !tuyChinh ? '' : c.kieu === 'thang'
     ? `<label class="loc-tg-o">Kỳ <input readonly class="date-in" id="ltg_${man}_thang" data-ym="${ym}" value="${monthLabel(ym)}" aria-label="Chọn kỳ"
@@ -728,8 +737,8 @@ function locTGNhap(man) {
     return;
   }
   const tu = el(`ltg_${man}_tu`).dataset.iso, den = el(`ltg_${man}_den`).dataset.iso;
-  if (!tu || !den) return;
-  if (tu > den) return loiTaiO(`ltg_${man}_den`, 'Ngày kết thúc phải từ ngày bắt đầu trở đi.');
+  if (!LTG_MAN[man].chiKhoang && (!tu || !den)) return;
+  if (tu && den && tu > den) return loiTaiO(`ltg_${man}_den`, 'Ngày kết thúc phải từ ngày bắt đầu trở đi.');
   _ltgApDung(man, { tu, den });
 }
 // Trần một tệp gửi lên: 25MB (owner chốt 12/08/2026). Body máy chủ để 36MB vì base64 phồng ~4/3.

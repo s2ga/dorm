@@ -1,4 +1,4 @@
-// Màn Tạm trú 4 tab, lọc tháng bằng lịch: ba tab đầu có ô chọn tình trạng (chọn là lưu), tab in lập lại được đợt
+// Màn Tạm trú 4 tab, lọc ngày vào ở bằng hai ô Từ / Đến: ba tab đầu có ô chọn tình trạng (chọn là lưu), tab in lập lại được đợt
 // "Đang xử lý" theo tháng; ô "Đăng ký Tạm Trú" ở Tổng quan vào thẳng màn này.
 // Lệnh PUT hồ sơ bị chặn bằng page.route — không ghi gì vào CSDL; tình trạng chỉ đặt trong bộ nhớ trang.
 const { chromium } = require('playwright');
@@ -41,7 +41,7 @@ const TEN_TAB = ['Chưa đăng ký', 'Đang xử lý', 'Đã hoàn thành', 'T�
     xong.forEach(s => { s.residency_status = 'registered'; });
     viewDashboard();
     const dem = st => ST.students.filter(s => isOccupying(s) && s.residency_status === st).length;
-    return { thang, dang: dang.map(s => s.id), tenDang: dang.map(s => s.name), so: { chua: dem('unregistered'), dang: dem('processing'), xong: dem('registered') } };
+    return { thang, cuoi: cuoiThang(thang), dang: dang.map(s => s.id), tenDang: dang.map(s => s.name), so: { chua: dem('unregistered'), dang: dem('processing'), xong: dem('registered') } };
   });
   ok('Có đủ học viên đang ở để thử', d.dang.length === 3, JSON.stringify(d.dang));
 
@@ -64,19 +64,36 @@ const TEN_TAB = ['Chưa đăng ký', 'Đang xử lý', 'Đã hoàn thành', 'T�
   const chu = (await page.locator('#content').textContent() || '');
   ok('Không còn các dòng ghi chú cũ', !/xếp theo phòng rồi theo tên|thứ tự ảnh trên giấy|Bản in chỉ có ảnh|sẽ in/.test(chu));
 
-  console.log('\n-- Lọc tháng bằng bộ lọc thời gian chung');
-  const nut = n => page.locator(`#ltg_tamtru [data-args='["tamtru","${n}"]']`);
-  ok('Mặc định tất cả tháng: nút "Tất cả" đang bật, ghi rõ "Tất cả thời gian"', await nut('tat-ca').getAttribute('aria-pressed') === 'true'
-    && /Tất cả thời gian/.test(await page.locator('#ltg_tamtru .loc-tg-khoang').textContent() || ''));
-  await nut('tuy-chinh').click();
-  await page.waitForTimeout(300);
-  await page.click('#ltg_tamtru_thang');
-  await page.waitForTimeout(300);
-  ok('Tùy chỉnh → bấm ô kỳ mở lịch 12 tháng', await page.locator('.cal-pop .mo-cell').count() === 12);
-  await page.locator(`.cal-pop .mo-cell[data-ym="${d.thang}"]`).click();
+  console.log('\n-- Lọc ngày vào ở: chỉ hai ô Từ / Đến');
+  const khoang = () => page.evaluate(() => JSON.stringify(_tamTruKhoang));
+  const nutLoc = () => page.locator('#ltg_tamtru button').allTextContents();
+  const xoaLoc = async () => { await page.locator('#ltg_tamtru button', { hasText: 'Xoá lọc' }).click(); await page.waitForTimeout(800); };
+  ok('Không còn nút Tháng này / Tháng trước / Tất cả / Tùy chỉnh', (await nutLoc()).length === 0, (await nutLoc()).join(' | '));
+  ok('Nhãn "Ngày vào ở", mặc định hai ô trống = không lọc', /Ngày vào ở/.test(await page.locator('#content .tt-bar').textContent() || '')
+    && await page.locator('#ltg_tamtru_tu').inputValue() === '' && await page.locator('#ltg_tamtru_den').inputValue() === ''
+    && await khoang() === '{"tu":"","den":""}', await khoang());
+  await page.click('#content .seg-thu.tab .seg:nth-child(2)');
   await page.waitForTimeout(800);
-  ok('Chọn tháng → lọc đúng tháng, nút "Tháng này" bật', await page.evaluate(() => _tamTruThang) === d.thang
-    && await nut('thang-nay').getAttribute('aria-pressed') === 'true', await page.evaluate(() => _tamTruThang));
+  const coTrongDs = async id => (await page.locator(`#content select[data-change="doiTamTru"][data-args='[${id}]']`).count()) > 0;
+  const chonNgay = async (o, ngay) => {
+    await page.click(`#ltg_tamtru_${o}`); await page.waitForTimeout(300);
+    await page.locator(`.cal-pop [data-d="${ngay}"]`).click(); await page.waitForTimeout(800);
+  };
+  await chonNgay('tu', `${d.thang}-02`);
+  ok('Chỉ chọn Từ 02 → bỏ người vào ngày 01, giữ người vào 02 và 03', await khoang() === JSON.stringify({ tu: `${d.thang}-02`, den: '' })
+    && !(await coTrongDs(d.dang[0])) && await coTrongDs(d.dang[1]) && await coTrongDs(d.dang[2]), await khoang());
+  await chonNgay('den', `${d.thang}-02`);
+  ok('Từ 02 đến 02 → chỉ còn người vào đúng ngày 02', !(await coTrongDs(d.dang[0])) && await coTrongDs(d.dang[1]) && !(await coTrongDs(d.dang[2])));
+  ok('Đang lọc thì có nút "Xoá lọc"', JSON.stringify(await nutLoc()) === '["Xoá lọc"]', (await nutLoc()).join(' | '));
+  await chonNgay('tu', `${d.thang}-03`);
+  ok('Từ sau Đến → báo lỗi tại ô, giữ khoảng cũ', /Ngày kết thúc phải từ ngày bắt đầu trở đi/.test(await page.locator('#ltg_tamtru').textContent() || '')
+    && await khoang() === JSON.stringify({ tu: `${d.thang}-02`, den: `${d.thang}-02` }), await khoang());
+  await xoaLoc();
+  ok('Bấm "Xoá lọc" → không lọc nữa, đủ 3 người, nút tự ẩn', await khoang() === '{"tu":"","den":""}'
+    && (await Promise.all(d.dang.map(coTrongDs))).every(Boolean) && (await nutLoc()).length === 0);
+  await chonNgay('tu', `${d.thang}-01`);
+  await chonNgay('den', d.cuoi);
+  ok('Chọn trọn tháng → lọc đúng khoảng', await khoang() === JSON.stringify({ tu: `${d.thang}-01`, den: d.cuoi }), await khoang());
 
   console.log('\n-- Tab Đang xử lý: ô chọn tình trạng');
   await page.click('#content .seg-thu.tab .seg:nth-child(2)');
@@ -122,7 +139,7 @@ const TEN_TAB = ['Chưa đăng ký', 'Đang xử lý', 'Đã hoàn thành', 'T�
   await page.waitForTimeout(400);
   ok('Trỏ chuột vào ảnh → hiện nút xoay, cắt', await doMo() === '1', await doMo());
   await page.mouse.move(5, 5);
-  ok('Đường dẫn ghi đủ tab + tình trạng (tháng đã nhớ nên không cần ghi)', /tab=danh-sach-gui/.test(page.url()) && /tt=dang-xu-ly/.test(page.url()), page.url());
+  ok('Đường dẫn ghi đủ tab + tình trạng (khoảng ngày đã nhớ nên không cần ghi)', /tab=danh-sach-gui/.test(page.url()) && /tt=dang-xu-ly/.test(page.url()), page.url());
   await page.evaluate(() => { window.__soLanIn = 0; window.print = () => { window.__soLanIn++; }; });
   await page.click('#topActions [data-act="tamTruIn"]');
   await page.waitForTimeout(500);
@@ -130,14 +147,13 @@ const TEN_TAB = ['Chưa đăng ký', 'Đang xử lý', 'Đã hoàn thành', 'T�
 
   await page.reload();
   await page.waitForTimeout(3000);
-  ok('F5 giữ đúng tab, tháng, tình trạng', await page.locator('#ttTT').inputValue().catch(() => '') === 'processing'
+  ok('F5 giữ đúng tab, khoảng ngày, tình trạng', await page.locator('#ttTT').inputValue().catch(() => '') === 'processing'
     && (await page.locator('#content .seg-thu.tab .seg.on').textContent() || '').startsWith(TEN_TAB[3])
-    && await page.evaluate(() => _tamTruThang) === d.thang);
+    && await khoang() === JSON.stringify({ tu: `${d.thang}-01`, den: d.cuoi })
+    && await page.locator('#ltg_tamtru_tu').getAttribute('data-iso') === `${d.thang}-01`, await khoang());
 
-  await nut('tat-ca').click();
-  await page.waitForTimeout(800);
-  ok('Bấm "Tất cả" → bỏ lọc tháng', !page.url().includes('thang=') && await page.evaluate(() => _tamTruThang) === ''
-    && await nut('tat-ca').getAttribute('aria-pressed') === 'true', page.url());
+  await xoaLoc();
+  ok('Bấm "Xoá lọc" → bỏ lọc, đường dẫn không mang khoảng ngày', !/[?&](tu|den)=/.test(page.url()) && await khoang() === '{"tu":"","den":""}', page.url());
 
   console.log('\n-- Điện thoại 390px');
   await page.setViewportSize({ width: 390, height: 844 });

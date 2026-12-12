@@ -274,10 +274,10 @@ const TT_TAB = [
 const TT_TEN = { unregistered: 'Chưa đăng ký', processing: 'Đang xử lý', registered: 'Đã hoàn thành' };
 const TT_TAB_URL = { 'chua-dang-ky': 'chua', 'dang-xu-ly': 'dang', 'hoan-thanh': 'xong', 'danh-sach-gui': 'in' };
 let _tamTruTab = 'chua';
-let _tamTruThang = '';
+let _tamTruKhoang = { tu: '', den: '' };
 // Danh sách in: 'unregistered' = in mới; 'processing' = in lại đợt đã gửi.
 let _tamTruTT = 'unregistered';
-function tamTruGo(tab) { _tamTruTab = TT_TAB.some(t => t[0] === tab) ? tab : 'chua'; _tamTruThang = ''; adminGo('tamtru'); }
+function tamTruGo(tab) { _tamTruTab = TT_TAB.some(t => t[0] === tab) ? tab : 'chua'; _tamTruKhoang = { tu: '', den: '' }; adminGo('tamtru'); }
 function tamTruTab(tab) { _tamTruTab = tab; viewTamTru(); }
 function tamTruChonTT() { _tamTruTT = this.value === 'processing' ? 'processing' : 'unregistered'; viewTamTru(); }
 // Ô chọn tình trạng trong ba tab danh sách: chọn là lưu, hồ sơ chuyển sang tab tương ứng.
@@ -300,11 +300,12 @@ async function doiTamTru(id) {
   toast(`Đã chuyển ${s.name} sang "${TT_TEN[moi]}"`);
   if (ST.view === 'tamtru') viewTamTru();
 }
-// Màn riêng (/tam-tru): có tiêu đề, nút Quay lại, F5 giữ tháng đang xem; lưu hồ sơ xong vẽ lại đúng màn này.
+// Màn riêng (/tam-tru): có tiêu đề, nút Quay lại, F5 giữ khoảng ngày đang xem; lưu hồ sơ xong vẽ lại đúng màn này.
 function viewTamTru() {
   _ttGoc.clear();   // vẽ lại trang = đọc lại ảnh đang lưu, không xoay tiếp từ bản cũ trong bộ nhớ
-  const thangCua = s => String(s.check_in_date || '').slice(0, 7);
-  const theoTT = st => ST.students.filter(s => isOccupying(s) && s.residency_status === st && (!_tamTruThang || thangCua(s) === _tamTruThang))
+  const { tu, den } = _tamTruKhoang;
+  const trongKhoang = s => { const d = ngayVN(s.check_in_date); return (!tu || d >= tu) && (!den || d <= den); };
+  const theoTT = st => ST.students.filter(s => isOccupying(s) && s.residency_status === st && trongKhoang(s))
     .sort((a, b) => String(a.room_name || '').localeCompare(String(b.room_name || ''), 'vi') || String(a.name).localeCompare(String(b.name), 'vi'));
   const tab = TT_TAB.find(t => t[0] === _tamTruTab) || TT_TAB[0];
   const laIn = tab[0] === 'in';
@@ -366,9 +367,8 @@ function viewTamTru() {
     <div class="panel">
       <div class="pad" style="padding-bottom:0"><div class="seg-thu tab" role="group" aria-label="Tình trạng tạm trú" style="max-width:100%;overflow-x:auto">${tabs}</div></div>
       <div class="pad tt-bar">
-        <span style="font-size:13.5px;white-space:nowrap">Tháng vào ở</span>
-        ${locTG('tamtru', _tamTruThang ? { tu: _tamTruThang + '-01', den: cuoiThang(_tamTruThang) } : { tu: '', den: '' },
-          k => { _tamTruThang = k.tu.slice(0, 7); viewTamTru(); })}
+        <span style="font-size:13.5px;white-space:nowrap">Ngày vào ở</span>
+        ${locTG('tamtru', _tamTruKhoang, k => { _tamTruKhoang = k; viewTamTru(); })}
         ${laIn ? `<label class="flex" style="gap:8px;font-size:13.5px;white-space:nowrap">${IC.flag} Tình trạng
           <select id="ttTT" data-change="tamTruChonTT">${['unregistered', 'processing'].map(k => `<option value="${k}"${k === _tamTruTT ? ' selected' : ''}>${TT_TEN[k]} (${theoTT(k).length})</option>`).join('')}</select></label>` : ''}
       </div>
