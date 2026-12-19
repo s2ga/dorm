@@ -155,6 +155,32 @@ const TEN_TAB = ['Chưa đăng ký', 'Đang xử lý', 'Đã hoàn thành', 'T�
   await xoaLoc();
   ok('Bấm "Xoá lọc" → bỏ lọc, đường dẫn không mang khoảng ngày', !/[?&](tu|den)=/.test(page.url()) && await khoang() === '{"tu":"","den":""}', page.url());
 
+  console.log('\n-- Tab Chưa đăng ký: nút "Tạo danh sách gửi"');
+  const g = await page.evaluate(tu => {
+    const s = ST.students.find(x => isOccupying(x) && x.residency_status === 'unregistered');
+    if (s) { s.has_cccd_front = true; s.has_cccd_back = true; s.check_in_date = tu; }
+    tamTruTab('dang');
+    return { id: s && s.id, ten: s && s.name };
+  }, `${d.thang}-01`);
+  ok('Có học viên chưa đăng ký để thử', !!g.id);
+  ok('Tab Đang xử lý không có nút này', !/Tạo danh sách gửi/.test(await page.locator('#topActions').textContent() || ''));
+  await page.click('#content .seg-thu.tab .seg:nth-child(1)');
+  await page.waitForTimeout(800);
+  await chonNgay('tu', `${d.thang}-01`);
+  const nGui = await page.evaluate(tu => ST.students.filter(x => isOccupying(x) && x.residency_status === 'unregistered'
+    && x.has_cccd_front && x.has_cccd_back && ngayVN(x.check_in_date) >= tu).length, `${d.thang}-01`);
+  const nutGui = page.locator('#topActions [data-act="tamTruTaoDs"]');
+  ok(`Tab Chưa đăng ký có nút "Tạo danh sách gửi (${nGui})" đếm người đủ ảnh trong khoảng`,
+    (await nutGui.textContent().catch(() => '') || '').includes(`Tạo danh sách gửi (${nGui})`), await nutGui.textContent().catch(() => ''));
+  await nutGui.click();
+  await page.waitForTimeout(800);
+  ok('Bấm → sang tab in, tình trạng "Chưa đăng ký", giữ khoảng ngày',
+    (await page.locator('#content .seg-thu.tab .seg.on').textContent() || '').startsWith(TEN_TAB[3])
+    && await page.locator('#ttTT').inputValue() === 'unregistered' && await khoang() === JSON.stringify({ tu: `${d.thang}-01`, den: '' }), await khoang());
+  ok('Danh sách in có người đủ ảnh, nút in ghi cùng số', (await page.locator('#content .rc-noprint').first().textContent() || '').includes(g.ten)
+    && (await page.locator('#topActions').textContent() || '').includes(`In danh sách (${nGui})`), await page.locator('#topActions').textContent());
+  await xoaLoc();
+
   console.log('\n-- Điện thoại 390px');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => tamTruTab('chua'));

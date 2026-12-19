@@ -265,7 +265,7 @@ async function lapPhieuChoHV(id, ky) {
 }
 
 // Màn Tạm trú (/tam-tru): ba tab theo tình trạng tạm trú của học viên đang ở, tab thứ tư lập danh sách in ảnh
-// CCCD gửi cơ quan chức năng. Tháng lọc theo ngày vào ở ('' = tất cả tháng), áp cho mọi tab.
+// CCCD gửi cơ quan chức năng. Khoảng ngày vào ở (Từ / Đến) áp cho mọi tab.
 // Ảnh lấy qua proxy /api/students/:id/cccd/... (cookie phiên tự gửi -> ảnh hiện khi in).
 const TT_TAB = [
   ['chua', 'unregistered', 'Chưa đăng ký'], ['dang', 'processing', 'Đang xử lý'],
@@ -279,6 +279,7 @@ let _tamTruKhoang = { tu: '', den: '' };
 let _tamTruTT = 'unregistered';
 function tamTruGo(tab) { _tamTruTab = TT_TAB.some(t => t[0] === tab) ? tab : 'chua'; _tamTruKhoang = { tu: '', den: '' }; adminGo('tamtru'); }
 function tamTruTab(tab) { _tamTruTab = tab; viewTamTru(); }
+function tamTruTaoDs() { _tamTruTab = 'in'; _tamTruTT = 'unregistered'; viewTamTru(); }
 function tamTruChonTT() { _tamTruTT = this.value === 'processing' ? 'processing' : 'unregistered'; viewTamTru(); }
 // Ô chọn tình trạng trong ba tab danh sách: chọn là lưu, hồ sơ chuyển sang tab tương ứng.
 const MAU_TAM_TRU = { processing: 'background:var(--amber-bg);color:var(--amber-ink)', registered: 'background:var(--green-bg);color:var(--green-ink)' };
@@ -316,9 +317,10 @@ function viewTamTru() {
   const missSide = s => [!s.has_cccd_front ? 'mặt trước' : null, !s.has_cccd_back ? 'mặt sau' : null].filter(Boolean).join(' + ') || 'chưa có ảnh';
 
   _tamTruDot = ready;
+  const nGui = tab[0] === 'chua' && all.length ? all.filter(s => s.has_cccd_front && s.has_cccd_back).length : -1;
   el('topActions').innerHTML = ready.length
     ? `<button class="btn pri" data-act="tamTruIn">${IC.printer} In danh sách (${ready.length})</button>`
-    : '';
+    : nGui >= 0 ? `<button class="btn pri" data-act="tamTruTaoDs" title="${nGui} học viên đủ ảnh CCCD hai mặt">${IC.clipboard} Tạo danh sách gửi (${nGui})</button>` : '';
 
   const oTen = s => `<td><div class="flex stu-name" data-act="studentDetail" data-args='[${s.id}]' role="button" tabindex="0" title="Mở hồ sơ">
         <div><strong>${esc(s.name)}</strong>${s.code ? `<div class="sub2">${esc(s.code)}</div>` : ''}</div><span class="row-chev">${IC.chevronRight}</span></div></td>
