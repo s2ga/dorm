@@ -2,6 +2,7 @@
 // bỏ khoảng trắng thừa. Máy chủ chuẩn lại khi lưu ở MỌI đường vào, kể cả đơn đăng ký công khai.
 const P = '__test_tenchuan';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const NGAY_VAO = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);   // máy chủ chặn ngày đã qua
 
 const clean = async db => {
   await db.query(`DELETE FROM users WHERE username LIKE '${P}%'`);
@@ -70,7 +71,7 @@ module.exports = {
       const fac = (await t.db.query('SELECT id FROM facilities WHERE deleted_at IS NULL ORDER BY id LIMIT 1')).rows[0];
       const don = await t.api('POST', '/api/public/apply', null, {
         name: P + ' LÊ HUỲNH YẾN NHI', phone: '0900777888', gender: 'female', facility_id: fac && fac.id,
-        birth_date: '2005-03-04', desired_check_in: '2026-12-01', rental_type: 'ghep', cccd_front: PNG, cccd_back: PNG,
+        birth_date: '2005-03-04', desired_check_in: NGAY_VAO, rental_type: 'ghep', cccd_front: PNG, cccd_back: PNG,
       });
       if (don.status === 501) { t.ok('S3 chưa cấu hình — bỏ qua phần đơn công khai', true, '501'); return; }
       t.eq('Gửi đơn đăng ký → 201', don.status, 201, `HTTP ${don.status} ${don.json && don.json.error || ''}`);

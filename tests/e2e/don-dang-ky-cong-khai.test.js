@@ -4,6 +4,7 @@
 const { BASE } = require('../lib/harness');
 const P = '__test_donck';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const NGAY_VAO = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);   // máy chủ chặn ngày đã qua
 
 const clean = db => db.query(`DELETE FROM applications WHERE name LIKE '${P}%' OR name LIKE '%${P}%'`);
 
@@ -18,7 +19,7 @@ module.exports = {
     if (!fac) { t.ok('Có cơ sở để gửi đơn', false, 'CSDL không có cơ sở nào'); return; }
     const don = (them = {}) => ({
       name: P + ' An', phone: '0900100200', gender: 'male', facility_id: fac.id,
-      birth_date: '2004-05-06', desired_check_in: '2026-12-01', rental_type: 'ghep',
+      birth_date: '2004-05-06', desired_check_in: NGAY_VAO, rental_type: 'ghep',
       cccd_front: PNG, cccd_back: PNG, ...them,
     });
     try {

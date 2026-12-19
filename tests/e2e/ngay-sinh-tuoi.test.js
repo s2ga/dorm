@@ -3,6 +3,7 @@
 // phòng an ninh và phòng nhân viên được miễn.
 const P = '__test_tuoi';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const NGAY_VAO = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);   // máy chủ chặn ngày đã qua
 
 const clean = async db => {
   await db.query(`DELETE FROM applications WHERE name LIKE '${P}%'`);
@@ -43,7 +44,7 @@ module.exports = {
       // ── Cửa 1: trang đăng ký công khai ────────────────────────────────────────────────
       const don = (them = {}) => ({
         name: P + ' An', phone: '0900333444', gender: 'male', facility_id: fac && fac.id,
-        desired_check_in: '2026-12-01', rental_type: 'ghep', cccd_front: PNG, cccd_back: PNG, ...them,
+        desired_check_in: NGAY_VAO, rental_type: 'ghep', cccd_front: PNG, cccd_back: PNG, ...them,
       });
       const thieu = await t.api('POST', '/api/public/apply', null, don());
       t.eq('Đăng ký công khai thiếu ngày sinh → 400', thieu.status, 400, `HTTP ${thieu.status} ${thieu.json && thieu.json.error || ''}`);
