@@ -46,7 +46,7 @@ function myInvoiceDetail(id) {
         ${opt(tenKhoan('washing_charge'), i.washing_charge)}
         ${opt(tenKhoan('parking_charge'), i.parking_charge)}
         ${opt('Khoản khác', i.other_charge, i.other_note ? esc(i.other_note) : '')}
-        ${opt(tenKhoan('deposit_charge'), i.deposit_charge, 'thu một lần khi nhận phòng · hoàn lại khi trả phòng')}
+        ${opt(tenKhoan('deposit_charge'), i.deposit_charge, 'sẽ hoàn trả nếu trả phòng đúng quy định')}
         ${leaderD ? `<tr><td>Giảm phòng trưởng</td><td class="num" style="color:var(--green)">−${money(leaderD)}</td></tr>` : ''}
         ${roomD ? `<tr><td>Giảm tiền phòng</td><td class="num" style="color:var(--green)">−${money(roomD)}</td></tr>` : ''}
         ${feeD ? `<tr><td>Giảm các khoản khác</td><td class="num" style="color:var(--green)">−${money(feeD)}</td></tr>` : ''}

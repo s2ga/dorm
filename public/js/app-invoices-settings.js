@@ -895,6 +895,11 @@ async function phieuBao(inv) {
     try { segs = ((await API.electricSegments(phongPhieu, kyDien)) || {}).segments || []; } catch {}
   }
   const unit = +set.electric_unit || 0;
+  // Danh sách học viên không mang ngày sinh: đọc từ hồ sơ chi tiết.
+  let ngaySinh = s.birth_date;
+  if (ngaySinh === undefined && inv.student_id) {
+    try { ngaySinh = (await API.student(inv.student_id)).birth_date; } catch {}
+  }
 
   // Phòng cho thuê TRỌN: phiếu đứng tên người ký HĐ và gánh khoản chung của cả phòng. Mô tả phải
   // nói đúng điều đó — ghi "Thuê ghép" trong khi tiền phòng là giá nguyên phòng là đánh lừa người đọc.
@@ -956,8 +961,8 @@ async function phieuBao(inv) {
   if (+inv.washing_charge) row(tenKhoan('washing_charge'), moneyN(set.washing_fee), `${Math.round(inv.washing_charge / (+set.washing_fee || 1))} người`, inv.washing_charge);
   if (+inv.parking_charge) row(tenKhoan('parking_charge'), moneyN(set.parking_fee), `${Math.round(inv.parking_charge / (+set.parking_fee || 1))} xe`, inv.parking_charge);
   if (+inv.other_charge) row(inv.other_note || 'Khoản khác', '', '', inv.other_charge);
-  if (+inv.deposit_charge) row(chu(tenKhoan('deposit_charge') + phu('thu một lần khi nhận phòng'),
-    'Khoản giữ hộ, hoàn lại khi trả phòng nếu không có hư hao. Chỉ thu ở kỳ nhận phòng.'),
+  if (+inv.deposit_charge) row(chu(tenKhoan('deposit_charge') + phu('sẽ hoàn trả nếu trả phòng đúng quy định'),
+    'Chỉ thu một lần ở kỳ nhận phòng.'),
     moneyN(inv.deposit_charge), '1 lần', inv.deposit_charge);
   // Các khoản GIẢM đứng riêng, ghi số âm — người đọc thấy rõ được ưu đãi gì, vì sao tổng thấp hơn
   if (+inv.room_discount) row(chu('Giảm tiền phòng', 'Ưu đãi riêng cho học viên này'), '', `${+s.room_fee_discount_pct || 0}%`, -inv.room_discount);
@@ -978,6 +983,7 @@ async function phieuBao(inv) {
       <div class="rc-title">PHIẾU BÁO TIỀN PHÒNG — ${monthLabel(inv.month).toUpperCase()}</div>
       <div class="rc-info">
         <div><b>Họ và tên:</b> ${esc(s.name)}</div>
+        <div><b>Ngày sinh:</b> ${fmtDate(ngaySinh)}</div>
         <div><b>Phòng:</b> ${esc(inv.room_name || '—')} (Hạng ${esc(room.hang || '')}) &nbsp;&nbsp; <b style="min-width:0">Mã HV:</b> ${esc(s.code || '—')} &nbsp;&nbsp; <b style="min-width:0">Lớp:</b> ${esc(s.class_name || '—')}</div>
         <div><b>Ngày nhận phòng:</b> ${fmtDate(s.check_in_date)}</div>
       </div>
